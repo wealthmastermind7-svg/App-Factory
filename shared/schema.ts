@@ -1,4 +1,4 @@
-import { pgTable, text, varchar, integer, real, timestamp, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, real, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -15,6 +15,8 @@ export const projects = pgTable("projects", {
   version: text("version").notNull().default("1.0.0"),
   description: text("description"),
   category: text("category"),
+  runStatus: text("run_status").notNull().default("idle"),
+  easBuildId: text("eas_build_id"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -37,6 +39,7 @@ export const agentLogs = pgTable("agent_logs", {
   phase: text("phase").notNull(),
   message: text("message").notNull(),
   level: text("level").notNull().default("info"),
+  output: text("output"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

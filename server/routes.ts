@@ -2,7 +2,11 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { z } from "zod";
-import { PHASES } from "@shared/schema";
+import { PHASES, AGENTS } from "@shared/schema";
+import { runAgent } from "./agents/engine";
+import { getEASBuildStatus } from "./integrations/eas";
+import { syncRevenueCatMetrics } from "./integrations/revenuecat";
+import { submitForASCReview } from "./integrations/asc";
 
 function slugify(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -11,6 +15,23 @@ function slugify(name: string): string {
 function toBundleId(slug: string): string {
   return `com.atlas.${slug.replace(/-/g, "").replace(/[^a-z0-9]/g, "")}`;
 }
+
+const agentForPhase: Record<string, string> = {
+  research: "OrionResearch",
+  validation: "VegaValidation",
+  feasibility: "TitanFeasibility",
+  prd: "NovaPRD",
+  build: "VulcanExpoBuilder",
+  review: "AegisReviewer",
+  quality: "SentinelQuality",
+  assets: "GlyphAssets",
+  aso: "MercuryASO",
+  promo: "EchoPromo",
+  marketing: "PulseMarketing",
+  ready_for_eas: "VulcanExpoBuilder",
+  building: "VulcanExpoBuilder",
+  uploaded: "MercuryASO",
+};
 
 export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
   // ── Projects ──────────────────────────────────────────────
@@ -59,6 +80,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         version: "1.0.0",
         description: description ?? null,
         category: category ?? null,
+        runStatus: "idle",
+        easBuildId: null,
       });
 
       await storage.createOrUpdateMetrics({
@@ -70,15 +93,12 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         revenue: 0,
       });
 
-      await storage.createLog({
-        projectId: project.id,
-        agent: "OrionResearch",
-        phase: "research",
-        message: `Project "${name}" created and entered research phase. Bundle ID: ${bundleId}`,
-        level: "info",
-      });
-
       res.status(201).json(project);
+
+      // Fire agent in background — do not await
+      runAgent(project, "research").catch((err) =>
+        console.error("[Routes] runAgent(research) failed:", err)
+      );
     } catch {
       res.status(500).json({ error: "Failed to create project" });
     }
@@ -105,6 +125,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         phase: p.phase,
         message: "Project killed — failed to meet quality or performance thresholds.",
         level: "error",
+        output: null,
       });
       res.json(p);
     } catch {
@@ -122,6 +143,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         phase: "prd",
         message: "Project promoted to portfolio track. Rebuilding polished version from PRD phase.",
         level: "success",
+        output: null,
       });
       res.json(p);
     } catch {
@@ -142,53 +164,124 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const nextPhase = PHASES[currentIdx + 1];
       const updated = await storage.updateProject(req.params.id, { phase: nextPhase });
 
-      const agentForPhase: Record<string, string> = {
-        research: "OrionResearch",
-        validation: "VegaValidation",
-        feasibility: "TitanFeasibility",
-        prd: "NovaPRD",
-        build: "VulcanExpoBuilder",
-        review: "AegisReviewer",
-        quality: "SentinelQuality",
-        assets: "GlyphAssets",
-        aso: "MercuryASO",
-        promo: "EchoPromo",
-        marketing: "PulseMarketing",
-        ready_for_eas: "VulcanExpoBuilder",
-        building: "VulcanExpoBuilder",
-        uploaded: "MercuryASO",
-      };
-
-      await storage.createLog({
-        projectId: req.params.id,
-        agent: agentForPhase[nextPhase] ?? "OrionResearch",
-        phase: nextPhase,
-        message: `Phase advanced to "${nextPhase}". Agent initialized and processing.`,
-        level: "info",
-      });
-
       res.json(updated);
+
+      // Fire agent in background — do not await
+      if (updated) {
+        runAgent(updated, nextPhase).catch((err) =>
+          console.error(`[Routes] runAgent(${nextPhase}) failed:`, err)
+        );
+      }
     } catch {
       res.status(500).json({ error: "Failed to advance phase" });
     }
   });
 
+  // Lightweight status polling endpoint
+  app.get("/api/projects/:id/status", async (req, res) => {
+    try {
+      const p = await storage.getProjectById(req.params.id);
+      if (!p) return res.status(404).json({ error: "Not found" });
+      res.json({ id: p.id, runStatus: p.runStatus, phase: p.phase, qualityScore: p.qualityScore });
+    } catch {
+      res.status(500).json({ error: "Failed to get status" });
+    }
+  });
+
+  // EAS build status
+  app.get("/api/projects/:id/build-status", async (req, res) => {
+    try {
+      const p = await storage.getProjectById(req.params.id);
+      if (!p) return res.status(404).json({ error: "Not found" });
+      if (!p.easBuildId) return res.json({ status: "no_build", message: "No EAS build triggered yet" });
+
+      const status = await getEASBuildStatus(p.easBuildId);
+      if (!status) return res.json({ status: "unknown", buildId: p.easBuildId });
+
+      res.json({ ...status, buildId: p.easBuildId });
+    } catch {
+      res.status(500).json({ error: "Failed to get build status" });
+    }
+  });
+
+  // Submit for App Store Review (real ASC API)
   app.post("/api/projects/:id/submit-review", async (req, res) => {
     try {
       const project = await storage.getProjectById(req.params.id);
       if (!project) return res.status(404).json({ error: "Not found" });
 
+      const result = await submitForASCReview(project);
+
       await storage.createLog({
         projectId: req.params.id,
         agent: "MercuryASO",
         phase: "uploaded",
-        message: "App submitted for App Store review. Manual review click confirmed. Awaiting Apple review team.",
-        level: "success",
+        message: result.ok
+          ? "App submitted for App Store review. Awaiting Apple review team."
+          : `Submission attempt: ${result.message}`,
+        level: result.ok ? "success" : "warn",
+        output: null,
       });
 
-      res.json({ ok: true, message: "Submitted for review successfully" });
+      res.json({ ok: result.ok, message: result.message });
     } catch {
       res.status(500).json({ error: "Failed to submit for review" });
+    }
+  });
+
+  // Sync metrics from RevenueCat
+  app.post("/api/projects/:id/sync-metrics", async (req, res) => {
+    try {
+      const project = await storage.getProjectById(req.params.id);
+      if (!project) return res.status(404).json({ error: "Not found" });
+
+      const result = await syncRevenueCatMetrics(project);
+
+      if (!result) {
+        return res.json({ ok: false, message: "RevenueCat sync unavailable — check REVENUECAT_API_KEY" });
+      }
+
+      await storage.createLog({
+        projectId: project.id,
+        agent: "PulseMarketing",
+        phase: project.phase,
+        message: `RevenueCat metrics synced: ${result.installs} active subs, $${result.revenue} revenue, ${result.trialConversion}% trial conversion`,
+        level: "info",
+        output: null,
+      });
+
+      res.json({ ok: true, ...result });
+    } catch {
+      res.status(500).json({ error: "Failed to sync metrics" });
+    }
+  });
+
+  // Manual agent run from agents page
+  app.post("/api/agents/:agentName/run", async (req, res) => {
+    const { agentName } = req.params;
+    if (!AGENTS.includes(agentName as typeof AGENTS[number])) {
+      return res.status(400).json({ error: "Unknown agent" });
+    }
+
+    try {
+      const allProjects = await storage.getProjects();
+      const targetPhase = Object.entries(agentForPhase).find(([, a]) => a === agentName)?.[0];
+
+      const targetProject = allProjects.find(
+        (p) => p.phase === targetPhase && p.status === "active" && p.runStatus !== "running"
+      );
+
+      if (!targetProject) {
+        return res.status(404).json({ error: `No active project in ${targetPhase ?? "unknown"} phase for ${agentName}` });
+      }
+
+      res.json({ ok: true, projectId: targetProject.id, projectName: targetProject.name });
+
+      runAgent(targetProject, targetPhase ?? targetProject.phase).catch((err) =>
+        console.error(`[Routes] manual runAgent(${agentName}) failed:`, err)
+      );
+    } catch {
+      res.status(500).json({ error: "Failed to trigger agent" });
     }
   });
 
@@ -217,7 +310,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const allMetrics = await storage.getMetrics();
       const totalRevenue = allMetrics.reduce((s, m) => s + m.revenue, 0);
 
-      // Distribute total revenue across last 7 days with a realistic growth curve
       const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
       const weights = [0.09, 0.13, 0.11, 0.16, 0.14, 0.19, 0.18];
       const data = days.map((day, i) => ({

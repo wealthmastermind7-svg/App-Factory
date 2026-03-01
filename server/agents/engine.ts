@@ -1,0 +1,188 @@
+import { storage } from "../storage";
+import { getAgentPrompt } from "./prompts";
+import { triggerEASBuild } from "../integrations/eas";
+import { syncRevenueCatMetrics } from "../integrations/revenuecat";
+import { uploadASCMetadata } from "../integrations/asc";
+import type { Project } from "@shared/schema";
+
+const MOONSHOT_API = "https://api.moonshot.cn/v1/chat/completions";
+const MOONSHOT_KEY = process.env.MOONSHOT_API_KEY;
+
+const agentForPhase: Record<string, string> = {
+  research: "OrionResearch",
+  validation: "VegaValidation",
+  feasibility: "TitanFeasibility",
+  prd: "NovaPRD",
+  build: "VulcanExpoBuilder",
+  review: "AegisReviewer",
+  quality: "SentinelQuality",
+  assets: "GlyphAssets",
+  aso: "MercuryASO",
+  promo: "EchoPromo",
+  marketing: "PulseMarketing",
+  ready_for_eas: "VulcanExpoBuilder",
+  building: "VulcanExpoBuilder",
+  uploaded: "MercuryASO",
+};
+
+function parseQualityScore(text: string): number | null {
+  const patterns = [
+    /OVERALL QUALITY SCORE[:\s]+(\d+(?:\.\d+)?)\/10/i,
+    /overall.*?(\d+(?:\.\d+)?)\/10/i,
+    /score[:\s]+(\d+(?:\.\d+)?)\/10/i,
+    /(\d+(?:\.\d+)?)\/10/i,
+  ];
+  for (const pattern of patterns) {
+    const m = text.match(pattern);
+    if (m) {
+      const score = parseFloat(m[1]);
+      if (score >= 0 && score <= 10) return score;
+    }
+  }
+  return null;
+}
+
+function parseASCMetadata(text: string): {
+  title?: string;
+  subtitle?: string;
+  keywords?: string;
+  description?: string;
+  promotionalText?: string;
+} {
+  const extract = (label: string) => {
+    const pattern = new RegExp(`${label}[:\\s]+([^\\n]+)`, "i");
+    const m = text.match(pattern);
+    return m?.[1]?.trim();
+  };
+
+  const descMatch = text.match(/DESCRIPTION[\s\S]*?(?=WHAT'S NEW|$)/i);
+
+  return {
+    title: extract("TITLE")?.slice(0, 30),
+    subtitle: extract("SUBTITLE")?.slice(0, 30),
+    keywords: extract("KEYWORDS")?.slice(0, 100),
+    promotionalText: extract("PROMOTIONAL TEXT")?.slice(0, 170),
+    description: descMatch?.[0]?.replace(/^DESCRIPTION[:\s]*/i, "").trim().slice(0, 4000),
+  };
+}
+
+export async function runAgent(project: Project, phase: string): Promise<void> {
+  const agentName = agentForPhase[phase] ?? "OrionResearch";
+
+  try {
+    await storage.updateProject(project.id, { runStatus: "running" });
+
+    let output: string;
+
+    if (!MOONSHOT_KEY) {
+      console.warn(`[Engine] MOONSHOT_API_KEY not set — generating placeholder output for ${agentName}`);
+      output = `[Simulation] ${agentName} completed analysis for "${project.name}" in the ${phase} phase. Configure MOONSHOT_API_KEY for real AI-generated outputs.`;
+    } else {
+      const { system, user } = getAgentPrompt(agentName, project);
+
+      const response = await fetch(MOONSHOT_API, {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${MOONSHOT_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "moonshot-v1-8k",
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content: user },
+          ],
+          temperature: 0.7,
+          max_tokens: 1024,
+        }),
+      });
+
+      if (!response.ok) {
+        const errText = await response.text();
+        throw new Error(`Moonshot API error ${response.status}: ${errText}`);
+      }
+
+      const data = await response.json() as {
+        choices: { message: { content: string } }[];
+      };
+      output = data.choices?.[0]?.message?.content ?? "(No output)";
+    }
+
+    const summaryLine = output.split("\n").find((l) => l.trim().length > 20) ?? output.slice(0, 120);
+
+    await storage.createLog({
+      projectId: project.id,
+      agent: agentName,
+      phase,
+      message: summaryLine.slice(0, 500),
+      level: "success",
+      output,
+    });
+
+    if (phase === "quality") {
+      const score = parseQualityScore(output);
+      if (score !== null) {
+        const updates: Partial<Project> = { qualityScore: score, runStatus: "idle" };
+        if (score < 7.5) {
+          updates.status = "killed";
+          updates.failures = (project.failures ?? 0) + 1;
+          await storage.createLog({
+            projectId: project.id,
+            agent: agentName,
+            phase,
+            message: `Quality score ${score.toFixed(1)} below threshold 7.5 — project killed automatically.`,
+            level: "error",
+            output: null,
+          });
+        }
+        await storage.updateProject(project.id, updates);
+      } else {
+        await storage.updateProject(project.id, { runStatus: "idle" });
+      }
+    } else if (phase === "ready_for_eas") {
+      await storage.updateProject(project.id, { runStatus: "idle" });
+      const freshProject = await storage.getProjectById(project.id);
+      if (freshProject) {
+        const buildId = await triggerEASBuild(freshProject);
+        if (buildId) {
+          await storage.createLog({
+            projectId: project.id,
+            agent: "VulcanExpoBuilder",
+            phase: "building",
+            message: `EAS cloud build triggered. Build ID: ${buildId}. Monitoring build progress...`,
+            level: "info",
+            output: null,
+          });
+        }
+      }
+    } else if (phase === "marketing") {
+      await storage.updateProject(project.id, { runStatus: "idle" });
+      const freshProject = await storage.getProjectById(project.id);
+      if (freshProject) {
+        await syncRevenueCatMetrics(freshProject);
+      }
+    } else if (phase === "aso") {
+      await storage.updateProject(project.id, { runStatus: "idle" });
+      const freshProject = await storage.getProjectById(project.id);
+      if (freshProject) {
+        const metadata = parseASCMetadata(output);
+        await uploadASCMetadata(freshProject, metadata);
+      }
+    } else {
+      await storage.updateProject(project.id, { runStatus: "idle" });
+    }
+
+    console.log(`[Engine] ${agentName} completed for ${project.name} (${phase})`);
+  } catch (err) {
+    console.error(`[Engine] ${agentName} failed for ${project.name}:`, err);
+    await storage.updateProject(project.id, { runStatus: "error" });
+    await storage.createLog({
+      projectId: project.id,
+      agent: agentName,
+      phase,
+      message: `Agent error: ${String(err).slice(0, 300)}`,
+      level: "error",
+      output: null,
+    });
+  }
+}

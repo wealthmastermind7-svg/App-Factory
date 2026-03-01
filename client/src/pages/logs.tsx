@@ -5,12 +5,10 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import type { AgentLog, Project } from "@shared/schema";
 import { AGENTS } from "@shared/schema";
-import { Activity, Search, AlertCircle, CheckCircle, Info, Filter, RefreshCw, X } from "lucide-react";
+import { Activity, Search, AlertCircle, CheckCircle, Info, RefreshCw, X, ChevronDown, ChevronUp } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
-import { queryClient } from "@/lib/queryClient";
 
 const levelConfig = {
   info: { icon: Info, color: "text-blue-500", bg: "bg-blue-500/10" },
@@ -46,6 +44,54 @@ const agentShortNames: Record<string, string> = {
   EchoPromo: "Echo",
   PulseMarketing: "Pulse",
 };
+
+function LogRow({ log, project }: { log: AgentLog; project?: Project }) {
+  const [expanded, setExpanded] = useState(false);
+  const cfg = levelConfig[log.level as keyof typeof levelConfig] ?? levelConfig.info;
+  const LevelIcon = cfg.icon;
+  const hasOutput = !!log.output;
+
+  return (
+    <div className="p-3 rounded-lg bg-card border border-card-border text-xs" data-testid={`log-row-${log.id}`}>
+      <div className="flex gap-3">
+        <div className={`flex-shrink-0 h-6 w-6 flex items-center justify-center rounded-md ${cfg.bg}`}>
+          <LevelIcon className={`h-3 w-3 ${cfg.color}`} />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5 mb-1">
+            <span className={`font-semibold ${agentColors[log.agent] ?? "text-foreground"}`}>{log.agent}</span>
+            <Badge variant="outline" className="border-0 bg-muted text-muted-foreground text-[10px] px-1 py-0">
+              {log.phase}
+            </Badge>
+            {project && (
+              <Badge variant="outline" className="border-0 bg-muted text-muted-foreground text-[10px] px-1 py-0">
+                {project.name}
+              </Badge>
+            )}
+            <span className="text-muted-foreground ml-auto text-[10px]">
+              {log.createdAt ? formatDistanceToNow(new Date(log.createdAt), { addSuffix: true }) : "recently"}
+            </span>
+          </div>
+          <p className="text-muted-foreground leading-relaxed break-words">{log.message}</p>
+          {hasOutput && (
+            <button
+              onClick={() => setExpanded(!expanded)}
+              className="flex items-center gap-1 mt-1.5 text-[10px] text-primary hover:underline"
+            >
+              {expanded ? <ChevronUp className="h-2.5 w-2.5" /> : <ChevronDown className="h-2.5 w-2.5" />}
+              {expanded ? "Hide agent output" : "View agent output"}
+            </button>
+          )}
+        </div>
+      </div>
+      {expanded && hasOutput && (
+        <div className={`mt-2 ml-9 p-2 rounded text-[10px] leading-relaxed whitespace-pre-wrap break-words ${cfg.bg} max-h-64 overflow-y-auto`}>
+          {log.output}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function Logs() {
   const [search, setSearch] = useState("");
@@ -187,39 +233,8 @@ export default function Logs() {
       ) : (
         <div className="space-y-2">
           {filtered.map((log) => {
-            const cfg = levelConfig[log.level as keyof typeof levelConfig] ?? levelConfig.info;
-            const LevelIcon = cfg.icon;
             const project = projects.find((p) => p.id === log.projectId);
-            return (
-              <div
-                key={log.id}
-                className="flex gap-3 p-3 rounded-lg bg-card border border-card-border text-xs"
-                data-testid={`log-row-${log.id}`}
-              >
-                <div className={`flex-shrink-0 h-6 w-6 flex items-center justify-center rounded-md ${cfg.bg}`}>
-                  <LevelIcon className={`h-3 w-3 ${cfg.color}`} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                    <span className={`font-semibold ${agentColors[log.agent] ?? "text-foreground"}`}>{log.agent}</span>
-                    <Badge variant="outline" className="border-0 bg-muted text-muted-foreground text-[10px] px-1 py-0">
-                      {log.phase}
-                    </Badge>
-                    {project && (
-                      <Badge variant="outline" className="border-0 bg-muted text-muted-foreground text-[10px] px-1 py-0">
-                        {project.name}
-                      </Badge>
-                    )}
-                    <span className="text-muted-foreground ml-auto text-[10px]">
-                      {log.createdAt
-                        ? formatDistanceToNow(new Date(log.createdAt), { addSuffix: true })
-                        : "recently"}
-                    </span>
-                  </div>
-                  <p className="text-muted-foreground leading-relaxed break-words">{log.message}</p>
-                </div>
-              </div>
-            );
+            return <LogRow key={log.id} log={log} project={project} />;
           })}
         </div>
       )}

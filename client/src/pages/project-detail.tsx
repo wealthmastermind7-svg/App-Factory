@@ -1,7 +1,7 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams } from "wouter";
+import { useState, useEffect, useRef } from "react";
 import { PhaseProgress } from "@/components/phase-badge";
-import { AgentActivity } from "@/components/agent-activity";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,17 +18,75 @@ import type { Project, ProjectMetrics, AgentLog } from "@shared/schema";
 import { PHASES } from "@shared/schema";
 import {
   ArrowLeft, Skull, Star, Users, TrendingUp,
-  DollarSign, Shield, Upload, ChevronRight, Package, Trash2
+  DollarSign, Shield, Upload, ChevronRight, Package, Trash2,
+  Loader2, RefreshCw, ChevronDown, ChevronUp, Hammer, ExternalLink
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer
 } from "recharts";
+import { formatDistanceToNow } from "date-fns";
+
+const agentColors: Record<string, string> = {
+  OrionResearch: "text-blue-500",
+  VegaValidation: "text-purple-500",
+  TitanFeasibility: "text-indigo-500",
+  NovaPRD: "text-cyan-500",
+  VulcanExpoBuilder: "text-amber-500",
+  AegisReviewer: "text-orange-500",
+  SentinelQuality: "text-yellow-500",
+  GlyphAssets: "text-lime-500",
+  MercuryASO: "text-green-500",
+  EchoPromo: "text-teal-500",
+  PulseMarketing: "text-emerald-500",
+};
+
+function LogEntry({ log }: { log: AgentLog }) {
+  const [expanded, setExpanded] = useState(false);
+  const hasOutput = !!log.output;
+
+  const levelBg: Record<string, string> = {
+    info: "bg-blue-500/10",
+    success: "bg-green-500/10",
+    error: "bg-red-500/10",
+    warn: "bg-amber-500/10",
+  };
+
+  return (
+    <div className="flex gap-2 p-2 rounded-md bg-muted/30 text-xs" data-testid={`log-entry-${log.id}`}>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-1 mb-0.5">
+          <span className={`font-semibold ${agentColors[log.agent] ?? "text-foreground"}`}>{log.agent}</span>
+          <Badge variant="outline" className="border-0 bg-muted text-muted-foreground text-[10px] px-1 py-0">{log.phase}</Badge>
+          <span className="text-muted-foreground ml-auto text-[10px]">
+            {log.createdAt ? formatDistanceToNow(new Date(log.createdAt), { addSuffix: true }) : "just now"}
+          </span>
+        </div>
+        <p className="text-muted-foreground break-words leading-relaxed">{log.message}</p>
+        {hasOutput && (
+          <button
+            onClick={() => setExpanded(!expanded)}
+            className="flex items-center gap-1 mt-1.5 text-[10px] text-primary hover:underline"
+          >
+            {expanded ? <ChevronUp className="h-2.5 w-2.5" /> : <ChevronDown className="h-2.5 w-2.5" />}
+            {expanded ? "Hide output" : "View agent output"}
+          </button>
+        )}
+        {expanded && hasOutput && (
+          <div className={`mt-2 p-2 rounded text-[10px] leading-relaxed whitespace-pre-wrap break-words ${levelBg[log.level] ?? "bg-muted/50"} max-h-48 overflow-y-auto`}>
+            {log.output}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export default function ProjectDetail() {
   const { slug } = useParams<{ slug: string }>();
   const [, navigate] = useLocation();
   const { toast } = useToast();
+  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const { data: project, isLoading } = useQuery<Project>({
     queryKey: ["/api/projects", slug],
@@ -59,7 +117,48 @@ export default function ProjectDetail() {
     enabled: !!project,
   });
 
-  // Build a realistic install trend from real metrics data
+  type BuildStatus = { status: string; buildId?: string; logsUrl?: string; artifactUrl?: string };
+  const { data: buildStatus } = useQuery<BuildStatus>({
+    queryKey: ["/api/build-status", project?.id],
+    queryFn: async () => {
+      const res = await fetch(`/api/projects/${project?.id}/build-status`);
+      if (!res.ok) throw new Error("Not found");
+      return res.json();
+    },
+    enabled: !!project && (project.phase === "building" || project.phase === "ready_for_eas" || !!project.easBuildId),
+    refetchInterval: 30000,
+  });
+
+  // Poll for agent run status
+  useEffect(() => {
+    if (!project?.id) return;
+
+    const poll = async () => {
+      if (project?.runStatus !== "running") return;
+      try {
+        const res = await fetch(`/api/projects/${project.id}/status`);
+        if (!res.ok) return;
+        const status = await res.json() as { runStatus: string };
+        if (status.runStatus !== "running") {
+          queryClient.invalidateQueries({ queryKey: ["/api/projects", slug] });
+          queryClient.invalidateQueries({ queryKey: ["/api/logs", project.id] });
+          queryClient.invalidateQueries({ queryKey: ["/api/metrics", project.id] });
+          queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+          if (pollingRef.current) clearInterval(pollingRef.current);
+          pollingRef.current = null;
+        }
+      } catch { /* ignore */ }
+    };
+
+    if (project?.runStatus === "running") {
+      pollingRef.current = setInterval(poll, 3000);
+    }
+
+    return () => {
+      if (pollingRef.current) clearInterval(pollingRef.current);
+    };
+  }, [project?.id, project?.runStatus, slug]);
+
   const installTrend = metrics ? [
     { week: "W1", installs: Math.round(metrics.installs * 0.08) },
     { week: "W2", installs: Math.round(metrics.installs * 0.18) },
@@ -88,19 +187,23 @@ export default function ProjectDetail() {
   const advanceMutation = useMutation({
     mutationFn: () => apiRequest("POST", `/api/projects/${project?.id}/advance`, {}),
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", slug] });
       queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
       queryClient.invalidateQueries({ queryKey: ["/api/logs"] });
       queryClient.invalidateQueries({ queryKey: ["/api/logs", project?.id] });
-      toast({ title: "Phase advanced", description: "Project moved to next phase." });
+      toast({ title: "Phase advanced", description: "Agent is now running in the background." });
     },
   });
 
   const submitReviewMutation = useMutation({
-    mutationFn: () => apiRequest("POST", `/api/projects/${project?.id}/submit-review`, {}),
-    onSuccess: () => {
+    mutationFn: () => apiRequest("POST", `/api/projects/${project?.id}/submit-review`, {}).then((r) => r.json() as Promise<{ ok: boolean; message: string }>),
+    onSuccess: (data: { ok: boolean; message: string }) => {
       queryClient.invalidateQueries({ queryKey: ["/api/logs"] });
       queryClient.invalidateQueries({ queryKey: ["/api/logs", project?.id] });
-      toast({ title: "Submitted for review", description: "Your app is now in App Store review queue." });
+      toast({
+        title: data.ok ? "Submitted for review" : "Submission note",
+        description: data.message,
+      });
     },
   });
 
@@ -112,6 +215,18 @@ export default function ProjectDetail() {
       queryClient.invalidateQueries({ queryKey: ["/api/logs"] });
       toast({ title: "Project deleted", description: "The project has been permanently removed." });
       navigate("/projects");
+    },
+  });
+
+  const syncMetricsMutation = useMutation({
+    mutationFn: () => apiRequest("POST", `/api/projects/${project?.id}/sync-metrics`, {}).then((r) => r.json() as Promise<{ ok: boolean; message?: string }>),
+    onSuccess: (data: { ok: boolean; message?: string }) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/metrics", project?.id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/logs", project?.id] });
+      toast({
+        title: data.ok ? "Metrics synced" : "Sync note",
+        description: data.ok ? "Live data pulled from RevenueCat" : (data.message ?? "Check RevenueCat configuration"),
+      });
     },
   });
 
@@ -140,9 +255,35 @@ export default function ProjectDetail() {
   const isKilled = project.status === "killed";
   const isPortfolio = project.track === "portfolio";
   const isUploaded = project.phase === "uploaded";
+  const isRunning = project.runStatus === "running";
+  const isError = project.runStatus === "error";
+
+  const buildStatusColor: Record<string, string> = {
+    finished: "bg-green-500/15 text-green-600 dark:text-green-400",
+    building: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+    queued: "bg-blue-500/15 text-blue-600 dark:text-blue-400",
+    errored: "bg-red-500/15 text-red-600 dark:text-red-400",
+    cancelled: "bg-muted text-muted-foreground",
+  };
 
   return (
     <div className="p-4 sm:p-6 max-w-screen-xl mx-auto space-y-5">
+      {isRunning && (
+        <div className="flex items-center gap-3 p-3 rounded-lg bg-primary/10 border border-primary/20 text-sm" data-testid="banner-agent-running">
+          <Loader2 className="h-4 w-4 animate-spin text-primary flex-shrink-0" />
+          <div className="min-w-0 flex-1">
+            <span className="font-medium text-primary">Agent running</span>
+            <span className="text-muted-foreground ml-1.5 capitalize">{project.phase.replace(/_/g, " ")} phase — results will appear in logs below</span>
+          </div>
+        </div>
+      )}
+      {isError && (
+        <div className="flex items-center gap-3 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-sm" data-testid="banner-agent-error">
+          <Shield className="h-4 w-4 text-red-500 flex-shrink-0" />
+          <span className="font-medium text-red-600 dark:text-red-400">Last agent run failed — check logs below</span>
+        </div>
+      )}
+
       <div className="flex items-center gap-3">
         <Link href="/projects">
           <Button size="icon" variant="ghost" data-testid="button-back">
@@ -160,6 +301,11 @@ export default function ProjectDetail() {
                 <Skull className="mr-0.5 h-2.5 w-2.5 inline" />killed
               </Badge>
             )}
+            {isRunning && (
+              <Badge variant="outline" className="border-0 bg-primary/15 text-primary text-xs">
+                <Loader2 className="mr-0.5 h-2.5 w-2.5 inline animate-spin" />running
+              </Badge>
+            )}
           </div>
           <h1 className="text-lg sm:text-xl font-bold text-foreground leading-tight truncate">{project.name}</h1>
           <p className="text-xs text-muted-foreground">{project.bundleId} · v{project.version}</p>
@@ -172,11 +318,11 @@ export default function ProjectDetail() {
             size="sm"
             variant="outline"
             onClick={() => advanceMutation.mutate()}
-            disabled={advanceMutation.isPending || currentPhaseIdx >= PHASES.length - 1}
+            disabled={advanceMutation.isPending || isRunning || currentPhaseIdx >= PHASES.length - 1}
             data-testid="button-advance-phase"
             className="gap-1.5"
           >
-            <ChevronRight className="h-3.5 w-3.5" />
+            {advanceMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ChevronRight className="h-3.5 w-3.5" />}
             Advance Phase
           </Button>
         )}
@@ -193,14 +339,23 @@ export default function ProjectDetail() {
             Promote
           </Button>
         )}
+        {metrics && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => syncMetricsMutation.mutate()}
+            disabled={syncMetricsMutation.isPending}
+            data-testid="button-sync-metrics"
+            className="gap-1.5"
+          >
+            {syncMetricsMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+            Sync Metrics
+          </Button>
+        )}
         {isUploaded && !isKilled && (
           <AlertDialog>
             <AlertDialogTrigger asChild>
-              <Button
-                size="sm"
-                className="gap-1.5 bg-green-600 text-white"
-                data-testid="button-submit-review"
-              >
+              <Button size="sm" className="gap-1.5 bg-green-600 text-white" data-testid="button-submit-review">
                 <Upload className="h-3.5 w-3.5" />
                 Submit for Review
               </Button>
@@ -209,7 +364,7 @@ export default function ProjectDetail() {
               <AlertDialogHeader>
                 <AlertDialogTitle>Submit for App Store Review</AlertDialogTitle>
                 <AlertDialogDescription>
-                  This will submit <strong>{project.name}</strong> to the App Store for review. This action cannot be undone and Apple's review team will begin evaluating your app.
+                  This will submit <strong>{project.name}</strong> to the App Store for review via the App Store Connect API. Apple's review team will begin evaluating your app.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -228,13 +383,7 @@ export default function ProjectDetail() {
         {!isKilled && (
           <AlertDialog>
             <AlertDialogTrigger asChild>
-              <Button
-                size="sm"
-                variant="destructive"
-                disabled={killMutation.isPending}
-                data-testid="button-kill"
-                className="gap-1.5"
-              >
+              <Button size="sm" variant="destructive" disabled={killMutation.isPending} data-testid="button-kill" className="gap-1.5">
                 <Skull className="h-3.5 w-3.5" />
                 Kill
               </Button>
@@ -243,16 +392,12 @@ export default function ProjectDetail() {
               <AlertDialogHeader>
                 <AlertDialogTitle>Kill this project?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  This will mark <strong>{project.name}</strong> as killed. The project will be stopped and excluded from the pipeline. You can still view its history.
+                  This will mark <strong>{project.name}</strong> as killed. The project will be stopped and excluded from the pipeline.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={() => killMutation.mutate()}
-                  className="bg-destructive text-destructive-foreground"
-                  data-testid="button-confirm-kill"
-                >
+                <AlertDialogAction onClick={() => killMutation.mutate()} className="bg-destructive text-destructive-foreground" data-testid="button-confirm-kill">
                   Kill Project
                 </AlertDialogAction>
               </AlertDialogFooter>
@@ -261,13 +406,7 @@ export default function ProjectDetail() {
         )}
         <AlertDialog>
           <AlertDialogTrigger asChild>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={deleteMutation.isPending}
-              data-testid="button-delete"
-              className="gap-1.5 text-muted-foreground"
-            >
+            <Button size="sm" variant="ghost" disabled={deleteMutation.isPending} data-testid="button-delete" className="gap-1.5 text-muted-foreground">
               <Trash2 className="h-3.5 w-3.5" />
               Delete
             </Button>
@@ -276,16 +415,12 @@ export default function ProjectDetail() {
             <AlertDialogHeader>
               <AlertDialogTitle>Delete project permanently?</AlertDialogTitle>
               <AlertDialogDescription>
-                This will permanently delete <strong>{project.name}</strong>, all its metrics, and all agent logs. This action cannot be undone.
+                This will permanently delete <strong>{project.name}</strong>, all its metrics, and all agent logs. This cannot be undone.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => deleteMutation.mutate()}
-                className="bg-destructive text-destructive-foreground"
-                data-testid="button-confirm-delete"
-              >
+              <AlertDialogAction onClick={() => deleteMutation.mutate()} className="bg-destructive text-destructive-foreground" data-testid="button-confirm-delete">
                 Delete Permanently
               </AlertDialogAction>
             </AlertDialogFooter>
@@ -310,20 +445,21 @@ export default function ProjectDetail() {
                 <div
                   key={phase}
                   className={`flex items-center gap-2 px-2 py-1.5 rounded-md text-xs transition-colors ${
-                    idx < currentPhaseIdx
-                      ? "text-muted-foreground"
-                      : idx === currentPhaseIdx
-                      ? "bg-primary/10 text-primary font-medium"
-                      : "text-muted-foreground/50"
+                    idx < currentPhaseIdx ? "text-muted-foreground" :
+                    idx === currentPhaseIdx ? "bg-primary/10 text-primary font-medium" :
+                    "text-muted-foreground/50"
                   }`}
                 >
                   <div className={`h-1.5 w-1.5 rounded-full flex-shrink-0 ${
                     idx < currentPhaseIdx ? "bg-green-500" :
-                    idx === currentPhaseIdx ? "bg-primary animate-pulse" : "bg-muted"
+                    idx === currentPhaseIdx && isRunning ? "bg-primary animate-pulse" :
+                    idx === currentPhaseIdx ? "bg-primary" : "bg-muted"
                   }`} />
                   <span className="capitalize">{phase.replace(/_/g, " ")}</span>
                   {idx === currentPhaseIdx && (
-                    <Badge variant="outline" className="border-0 bg-primary/10 text-primary text-[10px] px-1 py-0 ml-auto">current</Badge>
+                    <Badge variant="outline" className="border-0 bg-primary/10 text-primary text-[10px] px-1 py-0 ml-auto">
+                      {isRunning ? "running" : "current"}
+                    </Badge>
                   )}
                 </div>
               ))}
@@ -441,10 +577,70 @@ export default function ProjectDetail() {
               )}
             </CardContent>
           </Card>
+
+          {buildStatus && buildStatus.status !== "no_build" && (
+            <Card>
+              <CardHeader className="px-4 pt-4 pb-2">
+                <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                  <Hammer className="h-4 w-4 text-primary" />
+                  EAS Build
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="px-4 pb-4 pt-0 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-muted-foreground">Status</span>
+                  <Badge variant="outline" className={`border-0 text-xs ${buildStatusColor[buildStatus.status] ?? "bg-muted text-muted-foreground"}`}>
+                    {buildStatus.status}
+                  </Badge>
+                </div>
+                {buildStatus.buildId && (
+                  <p className="text-[10px] text-muted-foreground font-mono break-all">{buildStatus.buildId}</p>
+                )}
+                <div className="flex gap-2 flex-wrap">
+                  {buildStatus.logsUrl && (
+                    <a href={buildStatus.logsUrl} target="_blank" rel="noopener noreferrer">
+                      <Button size="sm" variant="outline" className="gap-1.5 text-xs h-7">
+                        <ExternalLink className="h-3 w-3" />
+                        Build Logs
+                      </Button>
+                    </a>
+                  )}
+                  {buildStatus.artifactUrl && (
+                    <a href={buildStatus.artifactUrl} target="_blank" rel="noopener noreferrer">
+                      <Button size="sm" variant="outline" className="gap-1.5 text-xs h-7">
+                        <ExternalLink className="h-3 w-3" />
+                        Download IPA
+                      </Button>
+                    </a>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          )}
         </div>
       </div>
 
-      <AgentActivity logs={logs} maxHeight="400px" />
+      <Card>
+        <CardHeader className="pb-2 px-4 pt-4">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <Package className="h-4 w-4 text-primary" />
+            Agent Activity
+            {isRunning && <Loader2 className="h-3.5 w-3.5 animate-spin text-primary ml-auto" />}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="px-4 pb-4 pt-0">
+          {logs.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-8 text-center">
+              <Package className="h-8 w-8 text-muted-foreground/40 mb-2" />
+              <p className="text-sm text-muted-foreground">No agent activity yet</p>
+            </div>
+          ) : (
+            <div className="space-y-2 max-h-96 overflow-y-auto">
+              {logs.map((log) => <LogEntry key={log.id} log={log} />)}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
