@@ -5,7 +5,7 @@ import { syncRevenueCatMetrics } from "../integrations/revenuecat";
 import { uploadASCMetadata } from "../integrations/asc";
 import type { Project } from "@shared/schema";
 
-const MOONSHOT_API = "https://api.moonshot.cn/v1/chat/completions";
+const MOONSHOT_API = "https://api.moonshot.ai/v1/chat/completions";
 const MOONSHOT_KEY = process.env.MOONSHOT_API_KEY;
 
 const agentForPhase: Record<string, string> = {
