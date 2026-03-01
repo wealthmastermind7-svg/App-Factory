@@ -1,38 +1,107 @@
-import { type User, type InsertUser } from "@shared/schema";
 import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { db } from "./db";
+import { projects, projectMetrics, agentLogs, appIdeas } from "@shared/schema";
+import { eq, desc, and } from "drizzle-orm";
+import type {
+  Project, InsertProject,
+  ProjectMetrics, InsertMetrics,
+  AgentLog, InsertLog,
+  AppIdea, InsertIdea,
+} from "@shared/schema";
 
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  getProjects(): Promise<Project[]>;
+  getProjectBySlug(slug: string): Promise<Project | undefined>;
+  getProjectById(id: string): Promise<Project | undefined>;
+  createProject(data: Omit<InsertProject, "id">): Promise<Project>;
+  updateProject(id: string, data: Partial<Project>): Promise<Project | undefined>;
+
+  getMetrics(): Promise<ProjectMetrics[]>;
+  getMetricsByProjectId(projectId: string): Promise<ProjectMetrics | undefined>;
+  createOrUpdateMetrics(data: Omit<InsertMetrics, "id">): Promise<ProjectMetrics>;
+
+  getLogs(projectId?: string): Promise<AgentLog[]>;
+  createLog(data: Omit<InsertLog, "id">): Promise<AgentLog>;
+
+  getIdeas(): Promise<AppIdea[]>;
+  createIdea(data: Omit<InsertIdea, "id">): Promise<AppIdea>;
+  deleteIdea(id: string): Promise<void>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
+export class DBStorage implements IStorage {
+  async getProjects(): Promise<Project[]> {
+    return db.select().from(projects).orderBy(desc(projects.createdAt));
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+  async getProjectBySlug(slug: string): Promise<Project | undefined> {
+    const [p] = await db.select().from(projects).where(eq(projects.slug, slug));
+    return p;
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+  async getProjectById(id: string): Promise<Project | undefined> {
+    const [p] = await db.select().from(projects).where(eq(projects.id, id));
+    return p;
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+  async createProject(data: Omit<InsertProject, "id">): Promise<Project> {
+    const [p] = await db.insert(projects).values({ ...data, id: randomUUID() }).returning();
+    return p;
+  }
+
+  async updateProject(id: string, data: Partial<Project>): Promise<Project | undefined> {
+    const [p] = await db.update(projects).set({ ...data, updatedAt: new Date() }).where(eq(projects.id, id)).returning();
+    return p;
+  }
+
+  async getMetrics(): Promise<ProjectMetrics[]> {
+    return db.select().from(projectMetrics);
+  }
+
+  async getMetricsByProjectId(projectId: string): Promise<ProjectMetrics | undefined> {
+    const [m] = await db.select().from(projectMetrics).where(eq(projectMetrics.projectId, projectId));
+    return m;
+  }
+
+  async createOrUpdateMetrics(data: Omit<InsertMetrics, "id">): Promise<ProjectMetrics> {
+    const existing = await this.getMetricsByProjectId(data.projectId);
+    if (existing) {
+      const [m] = await db.update(projectMetrics)
+        .set({ ...data, updatedAt: new Date() })
+        .where(eq(projectMetrics.projectId, data.projectId))
+        .returning();
+      return m;
+    }
+    const [m] = await db.insert(projectMetrics).values({ ...data, id: randomUUID() }).returning();
+    return m;
+  }
+
+  async getLogs(projectId?: string): Promise<AgentLog[]> {
+    if (projectId) {
+      return db.select().from(agentLogs)
+        .where(eq(agentLogs.projectId, projectId))
+        .orderBy(desc(agentLogs.createdAt))
+        .limit(200);
+    }
+    return db.select().from(agentLogs).orderBy(desc(agentLogs.createdAt)).limit(500);
+  }
+
+  async createLog(data: Omit<InsertLog, "id">): Promise<AgentLog> {
+    const [l] = await db.insert(agentLogs).values({ ...data, id: randomUUID() }).returning();
+    return l;
+  }
+
+  async getIdeas(): Promise<AppIdea[]> {
+    return db.select().from(appIdeas).orderBy(desc(appIdeas.priority), desc(appIdeas.createdAt));
+  }
+
+  async createIdea(data: Omit<InsertIdea, "id">): Promise<AppIdea> {
+    const [i] = await db.insert(appIdeas).values({ ...data, id: randomUUID() }).returning();
+    return i;
+  }
+
+  async deleteIdea(id: string): Promise<void> {
+    await db.delete(appIdeas).where(eq(appIdeas.id, id));
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DBStorage();

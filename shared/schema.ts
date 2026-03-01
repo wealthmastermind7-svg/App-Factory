@@ -1,18 +1,94 @@
-import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, real, timestamp, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-export const users = pgTable("users", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+export const projects = pgTable("projects", {
+  id: varchar("id").primaryKey(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  bundleId: text("bundle_id").notNull(),
+  track: text("track").notNull().default("experiment"),
+  phase: text("phase").notNull().default("research"),
+  status: text("status").notNull().default("active"),
+  qualityScore: real("quality_score").notNull().default(0),
+  failures: integer("failures").notNull().default(0),
+  version: text("version").notNull().default("1.0.0"),
+  description: text("description"),
+  category: text("category"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+export const projectMetrics = pgTable("project_metrics", {
+  id: varchar("id").primaryKey(),
+  projectId: varchar("project_id").notNull().references(() => projects.id),
+  installs: integer("installs").notNull().default(0),
+  trialConversion: real("trial_conversion").notNull().default(0),
+  retentionDay1: real("retention_day1").notNull().default(0),
+  retentionDay7: real("retention_day7").notNull().default(0),
+  revenue: real("revenue").notNull().default(0),
+  updatedAt: timestamp("updated_at").defaultNow(),
 });
 
-export type InsertUser = z.infer<typeof insertUserSchema>;
-export type User = typeof users.$inferSelect;
+export const agentLogs = pgTable("agent_logs", {
+  id: varchar("id").primaryKey(),
+  projectId: varchar("project_id").notNull().references(() => projects.id),
+  agent: text("agent").notNull(),
+  phase: text("phase").notNull(),
+  message: text("message").notNull(),
+  level: text("level").notNull().default("info"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const appIdeas = pgTable("app_ideas", {
+  id: varchar("id").primaryKey(),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  category: text("category").notNull(),
+  status: text("status").notNull().default("queued"),
+  priority: integer("priority").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertProjectSchema = createInsertSchema(projects).omit({
+  createdAt: true,
+  updatedAt: true,
+});
+export const insertMetricsSchema = createInsertSchema(projectMetrics).omit({
+  updatedAt: true,
+});
+export const insertLogSchema = createInsertSchema(agentLogs).omit({
+  createdAt: true,
+});
+export const insertIdeaSchema = createInsertSchema(appIdeas).omit({
+  createdAt: true,
+});
+
+export type Project = typeof projects.$inferSelect;
+export type InsertProject = z.infer<typeof insertProjectSchema>;
+export type ProjectMetrics = typeof projectMetrics.$inferSelect;
+export type InsertMetrics = z.infer<typeof insertMetricsSchema>;
+export type AgentLog = typeof agentLogs.$inferSelect;
+export type InsertLog = z.infer<typeof insertLogSchema>;
+export type AppIdea = typeof appIdeas.$inferSelect;
+export type InsertIdea = z.infer<typeof insertIdeaSchema>;
+
+export type User = { id: string; username: string; password: string };
+export type InsertUser = { username: string; password: string };
+
+export const PHASES = [
+  "research", "validation", "feasibility", "prd",
+  "build", "review", "quality", "assets",
+  "aso", "promo", "marketing", "ready_for_eas",
+  "building", "uploaded"
+] as const;
+
+export const AGENTS = [
+  "OrionResearch", "VegaValidation", "TitanFeasibility",
+  "NovaPRD", "VulcanExpoBuilder", "AegisReviewer",
+  "SentinelQuality", "GlyphAssets", "MercuryASO",
+  "EchoPromo", "PulseMarketing"
+] as const;
+
+export type Phase = typeof PHASES[number];
+export type AgentName = typeof AGENTS[number];
