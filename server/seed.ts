@@ -4,8 +4,8 @@ import { randomUUID } from "crypto";
 import { count } from "drizzle-orm";
 
 export async function seedDatabase() {
-  const [{ count: existing }] = await db.select({ count: count() }).from(projects);
-  if (Number(existing) > 0) return;
+  // Seeding disabled — app uses real data only
+  return;
 
   const seedProjects = [
     {
