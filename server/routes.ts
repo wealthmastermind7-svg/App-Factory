@@ -7,6 +7,7 @@ import { runAgent } from "./agents/engine";
 import { getEASBuildStatus } from "./integrations/eas";
 import { syncRevenueCatMetrics } from "./integrations/revenuecat";
 import { submitForASCReview } from "./integrations/asc";
+import { getSchedulerStatus } from "./scheduler";
 
 function slugify(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -59,11 +60,12 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       description: z.string().optional(),
       category: z.string().min(1),
       track: z.enum(["experiment", "portfolio"]),
+      autopilot: z.boolean().optional(),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
 
-    const { name, description, category, track } = parsed.data;
+    const { name, description, category, track, autopilot } = parsed.data;
     const slug = slugify(name) + "-" + Math.random().toString(36).slice(2, 6);
     const bundleId = toBundleId(slug);
 
@@ -82,6 +84,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         category: category ?? null,
         runStatus: "idle",
         easBuildId: null,
+        autopilot: autopilot !== false,
       });
 
       await storage.createOrUpdateMetrics({
@@ -95,12 +98,30 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
       res.status(201).json(project);
 
-      // Fire agent in background — do not await
       runAgent(project, "research").catch((err) =>
         console.error("[Routes] runAgent(research) failed:", err)
       );
     } catch {
       res.status(500).json({ error: "Failed to create project" });
+    }
+  });
+
+  app.patch("/api/projects/:id", async (req, res) => {
+    const schema = z.object({
+      autopilot: z.boolean().optional(),
+      name: z.string().optional(),
+      description: z.string().optional(),
+      track: z.enum(["experiment", "portfolio"]).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+
+    try {
+      const p = await storage.updateProject(req.params.id, parsed.data);
+      if (!p) return res.status(404).json({ error: "Not found" });
+      res.json(p);
+    } catch {
+      res.status(500).json({ error: "Failed to update project" });
     }
   });
 
@@ -117,7 +138,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.post("/api/projects/:id/kill", async (req, res) => {
     try {
-      const p = await storage.updateProject(req.params.id, { status: "killed" });
+      const p = await storage.updateProject(req.params.id, { status: "killed", autopilot: false });
       if (!p) return res.status(404).json({ error: "Not found" });
       await storage.createLog({
         projectId: req.params.id,
@@ -166,7 +187,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
       res.json(updated);
 
-      // Fire agent in background — do not await
       if (updated) {
         runAgent(updated, nextPhase).catch((err) =>
           console.error(`[Routes] runAgent(${nextPhase}) failed:`, err)
@@ -182,7 +202,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     try {
       const p = await storage.getProjectById(req.params.id);
       if (!p) return res.status(404).json({ error: "Not found" });
-      res.json({ id: p.id, runStatus: p.runStatus, phase: p.phase, qualityScore: p.qualityScore });
+      res.json({ id: p.id, runStatus: p.runStatus, phase: p.phase, qualityScore: p.qualityScore, autopilot: p.autopilot });
     } catch {
       res.status(500).json({ error: "Failed to get status" });
     }
@@ -353,10 +373,57 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
 
     try {
-      const idea = await storage.createIdea({ ...parsed.data, status: "queued" });
+      const idea = await storage.createIdea({ ...parsed.data, status: "queued", score: 0 });
       res.status(201).json(idea);
     } catch {
       res.status(500).json({ error: "Failed to create idea" });
+    }
+  });
+
+  // Promote an idea to a project
+  app.post("/api/ideas/:id/promote", async (req, res) => {
+    try {
+      const idea = await storage.getIdeas().then((ideas) => ideas.find((i) => i.id === req.params.id));
+      if (!idea) return res.status(404).json({ error: "Idea not found" });
+
+      const slug = slugify(idea.title) + "-" + Math.random().toString(36).slice(2, 6);
+      const bundleId = toBundleId(slug);
+
+      const project = await storage.createProject({
+        name: idea.title,
+        slug,
+        bundleId,
+        track: "experiment",
+        phase: "research",
+        status: "active",
+        qualityScore: 0,
+        failures: 0,
+        version: "1.0.0",
+        description: idea.description,
+        category: idea.category,
+        runStatus: "idle",
+        easBuildId: null,
+        autopilot: true,
+      });
+
+      await storage.createOrUpdateMetrics({
+        projectId: project.id,
+        installs: 0,
+        trialConversion: 0,
+        retentionDay1: 0,
+        retentionDay7: 0,
+        revenue: 0,
+      });
+
+      await storage.updateIdea(idea.id, { status: "promoted" });
+
+      res.status(201).json({ project, idea });
+
+      runAgent(project, "research").catch((err) =>
+        console.error(`[Routes] runAgent(research) failed for promoted idea "${idea.title}":`, err)
+      );
+    } catch {
+      res.status(500).json({ error: "Failed to promote idea" });
     }
   });
 
@@ -366,6 +433,54 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       res.json({ ok: true });
     } catch {
       res.status(500).json({ error: "Failed to delete idea" });
+    }
+  });
+
+  // ── Scheduler ─────────────────────────────────────────────
+  app.get("/api/scheduler/status", async (req, res) => {
+    try {
+      const schedulerInfo = getSchedulerStatus();
+      const allProjects = await storage.getProjects();
+
+      const active = allProjects.filter((p) => p.runStatus === "running").length;
+      const queued = await storage.getIdeas().then((ideas) =>
+        ideas.filter((i) => i.status === "queued" || i.status === "discovered").length
+      );
+      const appsCompletedToday = await storage.countProjectsCompletedToday();
+
+      res.json({
+        active,
+        queued,
+        appsCompletedToday,
+        maxParallel: schedulerInfo.maxParallel,
+        lastDiscovery: schedulerInfo.lastDiscovery,
+        nextDiscovery: schedulerInfo.nextDiscovery,
+        discoveryRunning: schedulerInfo.discoveryRunning,
+      });
+    } catch {
+      res.status(500).json({ error: "Failed to get scheduler status" });
+    }
+  });
+
+  app.get("/api/scheduler/discovery-runs", async (req, res) => {
+    try {
+      const runs = await storage.getDiscoveryRuns(10);
+      res.json(runs);
+    } catch {
+      res.status(500).json({ error: "Failed to get discovery runs" });
+    }
+  });
+
+  // Trigger a manual discovery run
+  app.post("/api/scheduler/discover", async (req, res) => {
+    try {
+      res.json({ ok: true, message: "Discovery started in background" });
+      const { runDiscovery } = await import("./discovery/scout");
+      runDiscovery().catch((err) =>
+        console.error("[Routes] Manual discovery failed:", err)
+      );
+    } catch {
+      res.status(500).json({ error: "Failed to start discovery" });
     }
   });
 

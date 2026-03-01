@@ -1,4 +1,4 @@
-import { pgTable, text, varchar, integer, real, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, real, timestamp, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -17,6 +17,7 @@ export const projects = pgTable("projects", {
   category: text("category"),
   runStatus: text("run_status").notNull().default("idle"),
   easBuildId: text("eas_build_id"),
+  autopilot: boolean("autopilot").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -50,6 +51,16 @@ export const appIdeas = pgTable("app_ideas", {
   category: text("category").notNull(),
   status: text("status").notNull().default("queued"),
   priority: integer("priority").notNull().default(0),
+  score: real("score").notNull().default(0),
+  source: text("source"),
+  rawContext: text("raw_context"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const discoveryRuns = pgTable("discovery_runs", {
+  id: varchar("id").primaryKey(),
+  ideasFound: integer("ideas_found").notNull().default(0),
+  ideasPromoted: integer("ideas_promoted").notNull().default(0),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -66,6 +77,9 @@ export const insertLogSchema = createInsertSchema(agentLogs).omit({
 export const insertIdeaSchema = createInsertSchema(appIdeas).omit({
   createdAt: true,
 });
+export const insertDiscoveryRunSchema = createInsertSchema(discoveryRuns).omit({
+  createdAt: true,
+});
 
 export type Project = typeof projects.$inferSelect;
 export type InsertProject = z.infer<typeof insertProjectSchema>;
@@ -75,6 +89,8 @@ export type AgentLog = typeof agentLogs.$inferSelect;
 export type InsertLog = z.infer<typeof insertLogSchema>;
 export type AppIdea = typeof appIdeas.$inferSelect;
 export type InsertIdea = z.infer<typeof insertIdeaSchema>;
+export type DiscoveryRun = typeof discoveryRuns.$inferSelect;
+export type InsertDiscoveryRun = z.infer<typeof insertDiscoveryRunSchema>;
 
 export type User = { id: string; username: string; password: string };
 export type InsertUser = { username: string; password: string };

@@ -4,9 +4,12 @@ import { triggerEASBuild } from "../integrations/eas";
 import { syncRevenueCatMetrics } from "../integrations/revenuecat";
 import { uploadASCMetadata } from "../integrations/asc";
 import type { Project } from "@shared/schema";
+import { PHASES } from "@shared/schema";
 
 const MOONSHOT_API = "https://api.moonshot.ai/v1/chat/completions";
 const MOONSHOT_KEY = process.env.MOONSHOT_API_KEY;
+
+const MAX_PARALLEL = 5;
 
 const agentForPhase: Record<string, string> = {
   research: "OrionResearch",
@@ -64,6 +67,10 @@ function parseASCMetadata(text: string): {
     promotionalText: extract("PROMOTIONAL TEXT")?.slice(0, 170),
     description: descMatch?.[0]?.replace(/^DESCRIPTION[:\s]*/i, "").trim().slice(0, 4000),
   };
+}
+
+export async function getRunningCount(): Promise<number> {
+  return storage.countRunningProjects();
 }
 
 export async function runAgent(project: Project, phase: string): Promise<void> {
@@ -173,6 +180,63 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
     }
 
     console.log(`[Engine] ${agentName} completed for ${project.name} (${phase})`);
+
+    // ── Auto-pilot: advance to next phase automatically ──────────────────────
+    const freshProject = await storage.getProjectById(project.id);
+    if (!freshProject) return;
+
+    if (!freshProject.autopilot) {
+      console.log(`[Engine] Auto-pilot OFF for ${freshProject.name} — stopping after ${phase}`);
+      return;
+    }
+
+    if (freshProject.status === "killed") {
+      console.log(`[Engine] Project ${freshProject.name} was killed at quality gate — pipeline terminated`);
+      await storage.createLog({
+        projectId: project.id,
+        agent: "SentinelQuality",
+        phase: "quality",
+        message: "Pipeline terminated: quality score below threshold. Project killed.",
+        level: "error",
+        output: null,
+      });
+      return;
+    }
+
+    if (phase === "uploaded") {
+      console.log(`[Engine] Pipeline complete for ${freshProject.name} — app submitted to App Store`);
+      await storage.createLog({
+        projectId: project.id,
+        agent: "MercuryASO",
+        phase: "uploaded",
+        message: "Pipeline complete — app submitted to App Store. Factory cycle finished.",
+        level: "success",
+        output: null,
+      });
+      return;
+    }
+
+    const currentIdx = PHASES.indexOf(phase as typeof PHASES[number]);
+    if (currentIdx < 0 || currentIdx >= PHASES.length - 1) return;
+
+    const nextPhase = PHASES[currentIdx + 1];
+
+    const runningCount = await storage.countRunningProjects();
+    if (runningCount >= MAX_PARALLEL) {
+      console.log(`[Engine] MAX_PARALLEL (${MAX_PARALLEL}) reached — queuing ${freshProject.name} for next cycle`);
+      return;
+    }
+
+    await storage.updateProject(project.id, { phase: nextPhase });
+
+    await new Promise((r) => setTimeout(r, 2000));
+
+    const projectForNextPhase = await storage.getProjectById(project.id);
+    if (projectForNextPhase && projectForNextPhase.status === "active") {
+      runAgent(projectForNextPhase, nextPhase).catch((err) =>
+        console.error(`[Engine] Auto-pilot runAgent(${nextPhase}) failed for ${project.name}:`, err)
+      );
+    }
   } catch (err) {
     console.error(`[Engine] ${agentName} failed for ${project.name}:`, err);
     await storage.updateProject(project.id, { runStatus: "error" });

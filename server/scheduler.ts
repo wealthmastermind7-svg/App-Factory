@@ -1,0 +1,181 @@
+import { storage } from "./storage";
+import { runDiscovery } from "./discovery/scout";
+import { runAgent } from "./agents/engine";
+
+const MAX_PARALLEL = 5;
+const DISCOVERY_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
+const HEALTH_CHECK_INTERVAL_MS = 90 * 1000; // 90 seconds
+const STUCK_THRESHOLD_MS = 10 * 60 * 1000; // 10 minutes
+
+let lastDiscoveryAt: Date | null = null;
+let nextDiscoveryAt: Date | null = null;
+let discoveryRunning = false;
+
+async function runDiscoveryAndPromote(): Promise<void> {
+  if (discoveryRunning) {
+    console.log("[Scheduler] Discovery already running, skipping");
+    return;
+  }
+
+  discoveryRunning = true;
+  lastDiscoveryAt = new Date();
+  nextDiscoveryAt = new Date(Date.now() + DISCOVERY_INTERVAL_MS);
+
+  console.log("[Scheduler] Starting discovery cycle...");
+
+  try {
+    const newIdeas = await runDiscovery();
+    console.log(`[Scheduler] Discovery found ${newIdeas.length} new ideas`);
+
+    const runningCount = await storage.countRunningProjects();
+    const slots = MAX_PARALLEL - runningCount;
+
+    if (slots <= 0) {
+      console.log(`[Scheduler] All ${MAX_PARALLEL} slots occupied — ideas queued for next cycle`);
+      await storage.createDiscoveryRun({ ideasFound: newIdeas.length, ideasPromoted: 0 });
+      return;
+    }
+
+    const eligibleIdeas = newIdeas
+      .filter((i) => i.score >= 7.5)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, slots);
+
+    let promoted = 0;
+    for (const idea of eligibleIdeas) {
+      try {
+        const slug = idea.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        const bundleId = `com.atlas.${slug.replace(/-/g, "").replace(/[^a-z0-9]/g, "")}`;
+
+        const project = await storage.createProject({
+          name: idea.title,
+          slug: `${slug}-${Date.now()}`,
+          bundleId,
+          track: "experiment",
+          phase: "research",
+          status: "active",
+          qualityScore: 0,
+          failures: 0,
+          version: "1.0.0",
+          description: idea.description,
+          category: idea.category,
+          runStatus: "idle",
+          easBuildId: null,
+          autopilot: true,
+        });
+
+        await storage.updateIdea(idea.id, { status: "promoted" });
+        promoted++;
+
+        console.log(`[Scheduler] Auto-promoted: "${idea.title}" → project ${project.id}`);
+
+        runAgent(project, "research").catch((err) =>
+          console.error(`[Scheduler] Auto-pilot agent failed for ${project.name}:`, err)
+        );
+      } catch (err) {
+        console.error(`[Scheduler] Failed to promote idea "${idea.title}":`, err);
+      }
+    }
+
+    await storage.createDiscoveryRun({ ideasFound: newIdeas.length, ideasPromoted: promoted });
+    console.log(`[Scheduler] Discovery complete: ${newIdeas.length} found, ${promoted} promoted`);
+  } catch (err) {
+    console.error("[Scheduler] Discovery cycle failed:", err);
+    await storage.createDiscoveryRun({ ideasFound: 0, ideasPromoted: 0 });
+  } finally {
+    discoveryRunning = false;
+  }
+}
+
+async function runHealthCheck(): Promise<void> {
+  try {
+    const allProjects = await storage.getProjects();
+
+    // Fix stuck running projects
+    const now = Date.now();
+    for (const p of allProjects) {
+      if (p.runStatus === "running" && p.updatedAt) {
+        const elapsed = now - new Date(p.updatedAt).getTime();
+        if (elapsed > STUCK_THRESHOLD_MS) {
+          console.warn(`[Scheduler] Project "${p.name}" stuck running for ${Math.round(elapsed / 60000)}min — marking error`);
+          await storage.updateProject(p.id, { runStatus: "error" });
+          await storage.createLog({
+            projectId: p.id,
+            agent: "Scheduler",
+            phase: p.phase,
+            message: `Agent run timed out after ${Math.round(elapsed / 60000)} minutes — marked as error`,
+            level: "error",
+            output: null,
+          });
+        }
+      }
+    }
+
+    // Re-fire broken auto-pilot chains
+    const runningCount = await storage.countRunningProjects();
+    if (runningCount < MAX_PARALLEL) {
+      const stalled = allProjects.filter(
+        (p) =>
+          p.autopilot === true &&
+          p.status === "active" &&
+          p.runStatus === "idle" &&
+          p.phase !== "uploaded"
+      );
+
+      for (const p of stalled) {
+        const updatedAt = p.updatedAt ? new Date(p.updatedAt).getTime() : 0;
+        const idleFor = now - updatedAt;
+
+        if (idleFor > 5 * 60 * 1000) {
+          const currentRunning = await storage.countRunningProjects();
+          if (currentRunning >= MAX_PARALLEL) break;
+
+          console.log(`[Scheduler] Re-firing stalled auto-pilot: "${p.name}" at phase ${p.phase}`);
+          runAgent(p, p.phase).catch((err) =>
+            console.error(`[Scheduler] Re-fire failed for ${p.name}:`, err)
+          );
+        }
+      }
+    }
+  } catch (err) {
+    console.error("[Scheduler] Health check error:", err);
+  }
+}
+
+export function getSchedulerStatus() {
+  const nextDiscovery = nextDiscoveryAt ?? new Date(Date.now() + DISCOVERY_INTERVAL_MS);
+  return {
+    lastDiscovery: lastDiscoveryAt?.toISOString() ?? null,
+    nextDiscovery: nextDiscovery.toISOString(),
+    maxParallel: MAX_PARALLEL,
+    discoveryRunning,
+  };
+}
+
+export function startScheduler(): void {
+  console.log("[Scheduler] Starting Atlas autonomous factory scheduler...");
+
+  // Initial discovery after 30s to let server settle
+  setTimeout(() => {
+    runDiscoveryAndPromote().catch((err) =>
+      console.error("[Scheduler] Initial discovery failed:", err)
+    );
+  }, 30_000);
+
+  // Discovery every 6 hours
+  setInterval(() => {
+    runDiscoveryAndPromote().catch((err) =>
+      console.error("[Scheduler] Scheduled discovery failed:", err)
+    );
+  }, DISCOVERY_INTERVAL_MS);
+
+  // Health check every 90 seconds
+  setInterval(() => {
+    runHealthCheck().catch((err) =>
+      console.error("[Scheduler] Health check failed:", err)
+    );
+  }, HEALTH_CHECK_INTERVAL_MS);
+
+  nextDiscoveryAt = new Date(Date.now() + 30_000);
+  console.log("[Scheduler] Running. Discovery in 30s, then every 6h. Health check every 90s.");
+}

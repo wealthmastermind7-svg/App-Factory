@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel,
   AlertDialogContent, AlertDialogDescription,
@@ -19,7 +20,7 @@ import { PHASES } from "@shared/schema";
 import {
   ArrowLeft, Skull, Star, Users, TrendingUp,
   DollarSign, Shield, Upload, ChevronRight, Package, Trash2,
-  Loader2, RefreshCw, ChevronDown, ChevronUp, Hammer, ExternalLink
+  Loader2, RefreshCw, ChevronDown, ChevronUp, Zap, ExternalLink
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
@@ -230,6 +231,14 @@ export default function ProjectDetail() {
     },
   });
 
+  const autopilotMutation = useMutation({
+    mutationFn: (autopilot: boolean) => apiRequest("PATCH", `/api/projects/${project?.id}`, { autopilot }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", slug] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+    },
+  });
+
   if (isLoading) {
     return (
       <div className="p-4 sm:p-6 space-y-4 max-w-screen-xl mx-auto">
@@ -312,8 +321,31 @@ export default function ProjectDetail() {
         </div>
       </div>
 
+      {/* Auto-pilot toggle */}
+      {!isKilled && (
+        <div className="flex items-center justify-between p-3 rounded-lg bg-muted/40 border border-border" data-testid="autopilot-panel">
+          <div className="flex items-center gap-2.5">
+            <Zap className={`h-4 w-4 flex-shrink-0 ${project.autopilot ? "text-primary" : "text-muted-foreground"}`} />
+            <div>
+              <p className="text-sm font-medium text-foreground">Auto-pilot</p>
+              <p className="text-xs text-muted-foreground">
+                {project.autopilot
+                  ? "Advancing automatically through all phases"
+                  : "Manual — click Advance Phase to proceed"}
+              </p>
+            </div>
+          </div>
+          <Switch
+            checked={project.autopilot ?? true}
+            onCheckedChange={(val) => autopilotMutation.mutate(val)}
+            disabled={autopilotMutation.isPending}
+            data-testid="switch-autopilot"
+          />
+        </div>
+      )}
+
       <div className="flex flex-wrap gap-2">
-        {!isKilled && (
+        {!isKilled && !project.autopilot && (
           <Button
             size="sm"
             variant="outline"
@@ -582,7 +614,7 @@ export default function ProjectDetail() {
             <Card>
               <CardHeader className="px-4 pt-4 pb-2">
                 <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <Hammer className="h-4 w-4 text-primary" />
+                  <Package className="h-4 w-4 text-primary" />
                   EAS Build
                 </CardTitle>
               </CardHeader>

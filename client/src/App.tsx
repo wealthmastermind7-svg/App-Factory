@@ -14,6 +14,7 @@ import Agents from "@/pages/agents";
 import Ideas from "@/pages/ideas";
 import Analytics from "@/pages/analytics";
 import Logs from "@/pages/logs";
+import Scheduler from "@/pages/scheduler";
 
 function Router() {
   return (
@@ -23,6 +24,7 @@ function Router() {
       <Route path="/projects/:slug" component={ProjectDetail} />
       <Route path="/agents" component={Agents} />
       <Route path="/ideas" component={Ideas} />
+      <Route path="/scheduler" component={Scheduler} />
       <Route path="/analytics" component={Analytics} />
       <Route path="/logs" component={Logs} />
       <Route component={NotFound} />

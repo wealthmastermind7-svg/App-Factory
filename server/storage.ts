@@ -1,12 +1,13 @@
 import { randomUUID } from "crypto";
 import { db } from "./db";
-import { projects, projectMetrics, agentLogs, appIdeas } from "@shared/schema";
-import { eq, desc } from "drizzle-orm";
+import { projects, projectMetrics, agentLogs, appIdeas, discoveryRuns } from "@shared/schema";
+import { eq, desc, sql } from "drizzle-orm";
 import type {
   Project, InsertProject,
   ProjectMetrics, InsertMetrics,
   AgentLog, InsertLog,
   AppIdea, InsertIdea,
+  DiscoveryRun, InsertDiscoveryRun,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -26,7 +27,13 @@ export interface IStorage {
 
   getIdeas(): Promise<AppIdea[]>;
   createIdea(data: Omit<InsertIdea, "id">): Promise<AppIdea>;
+  updateIdea(id: string, data: Partial<AppIdea>): Promise<AppIdea | undefined>;
   deleteIdea(id: string): Promise<void>;
+
+  getDiscoveryRuns(limit?: number): Promise<DiscoveryRun[]>;
+  createDiscoveryRun(data: Omit<InsertDiscoveryRun, "id">): Promise<DiscoveryRun>;
+  countProjectsCompletedToday(): Promise<number>;
+  countRunningProjects(): Promise<number>;
 }
 
 export class DBStorage implements IStorage {
@@ -98,7 +105,7 @@ export class DBStorage implements IStorage {
   }
 
   async getIdeas(): Promise<AppIdea[]> {
-    return db.select().from(appIdeas).orderBy(desc(appIdeas.priority), desc(appIdeas.createdAt));
+    return db.select().from(appIdeas).orderBy(desc(appIdeas.score), desc(appIdeas.createdAt));
   }
 
   async createIdea(data: Omit<InsertIdea, "id">): Promise<AppIdea> {
@@ -106,8 +113,38 @@ export class DBStorage implements IStorage {
     return i;
   }
 
+  async updateIdea(id: string, data: Partial<AppIdea>): Promise<AppIdea | undefined> {
+    const [i] = await db.update(appIdeas).set(data).where(eq(appIdeas.id, id)).returning();
+    return i;
+  }
+
   async deleteIdea(id: string): Promise<void> {
     await db.delete(appIdeas).where(eq(appIdeas.id, id));
+  }
+
+  async getDiscoveryRuns(limit = 10): Promise<DiscoveryRun[]> {
+    return db.select().from(discoveryRuns).orderBy(desc(discoveryRuns.createdAt)).limit(limit);
+  }
+
+  async createDiscoveryRun(data: Omit<InsertDiscoveryRun, "id">): Promise<DiscoveryRun> {
+    const [r] = await db.insert(discoveryRuns).values({ ...data, id: randomUUID() }).returning();
+    return r;
+  }
+
+  async countProjectsCompletedToday(): Promise<number> {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const rows = await db.select({ count: sql<number>`count(*)` })
+      .from(projects)
+      .where(sql`phase = 'uploaded' AND updated_at >= ${today}`);
+    return Number(rows[0]?.count ?? 0);
+  }
+
+  async countRunningProjects(): Promise<number> {
+    const rows = await db.select({ count: sql<number>`count(*)` })
+      .from(projects)
+      .where(eq(projects.runStatus, "running"));
+    return Number(rows[0]?.count ?? 0);
   }
 }
 

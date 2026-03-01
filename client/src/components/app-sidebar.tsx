@@ -1,4 +1,5 @@
 import { Link, useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
 import {
   Sidebar,
   SidebarContent,
@@ -17,22 +18,36 @@ import {
   Cpu,
   Lightbulb,
   BarChart3,
-  Settings,
   Zap,
   Activity,
+  Timer,
 } from "lucide-react";
+
+interface SchedulerStatus {
+  active: number;
+  queued: number;
+  discoveryRunning: boolean;
+}
 
 const navItems = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
   { title: "Projects", url: "/projects", icon: Layers },
   { title: "Agents", url: "/agents", icon: Cpu },
   { title: "Idea Queue", url: "/ideas", icon: Lightbulb },
+  { title: "Scheduler", url: "/scheduler", icon: Timer },
   { title: "Analytics", url: "/analytics", icon: BarChart3 },
   { title: "Logs", url: "/logs", icon: Activity },
 ];
 
 export function AppSidebar() {
   const [location] = useLocation();
+
+  const { data: status } = useQuery<SchedulerStatus>({
+    queryKey: ["/api/scheduler/status"],
+    refetchInterval: 30000,
+  });
+
+  const isActive = status && status.active > 0;
 
   return (
     <Sidebar>
@@ -54,12 +69,12 @@ export function AppSidebar() {
           <SidebarGroupContent>
             <SidebarMenu>
               {navItems.map((item) => {
-                const isActive = location === item.url || (item.url !== "/" && location.startsWith(item.url));
+                const active = location === item.url || (item.url !== "/" && location.startsWith(item.url));
                 return (
                   <SidebarMenuItem key={item.title}>
                     <SidebarMenuButton
                       asChild
-                      data-active={isActive}
+                      data-active={active}
                       className="data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground"
                     >
                       <Link href={item.url}>
@@ -76,10 +91,18 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter className="border-t border-sidebar-border px-4 py-3">
-        <div className="flex items-center gap-2">
-          <div className="h-2 w-2 rounded-full bg-status-online animate-pulse" />
-          <span className="text-xs text-muted-foreground">Scheduler active</span>
-        </div>
+        <Link href="/scheduler">
+          <div className="flex items-center gap-2 cursor-pointer hover:opacity-80 transition-opacity" data-testid="sidebar-scheduler-status">
+            <div className={`h-2 w-2 rounded-full flex-shrink-0 ${isActive ? "bg-green-500 animate-pulse" : "bg-muted-foreground/40"}`} />
+            <span className="text-xs text-muted-foreground">
+              {status?.discoveryRunning
+                ? "KimiScout scanning..."
+                : isActive
+                  ? `${status!.active} running · ${status!.queued} queued`
+                  : "Scheduler idle"}
+            </span>
+          </div>
+        </Link>
       </SidebarFooter>
     </Sidebar>
   );
