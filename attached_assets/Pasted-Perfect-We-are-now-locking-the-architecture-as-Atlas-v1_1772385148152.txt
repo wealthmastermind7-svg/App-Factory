@@ -1,0 +1,453 @@
+Perfect.
+We are now locking the architecture as:
+
+Atlas v1 – Auto-Build + Auto-Upload (Manual Submit Click)
+React Native (Expo)
+EAS Build + EAS Submit automated
+App Store Connect metadata automated
+Manual “Submit for Review” click only
+
+This is the safest high-leverage configuration.
+
+Below is the complete production-grade Replit monorepo build specification, rewritten cleanly from scratch for this exact mode.
+
+You can paste this into Replit AI to scaffold the entire system.
+
+⸻
+
+🏭 ATLAS – Autonomous App Foundry (Expo Edition v1)
+
+🎯 Objective
+
+Build a fully autonomous app factory that:
+
+• Generates Expo apps
+• Integrates RevenueCat
+• Triggers EAS build automatically
+• Uploads build to App Store Connect automatically
+• Uploads metadata + screenshots automatically
+• Stops before final “Submit for Review”
+• Uses Moonshot Kimi K2.5 for all agents
+• Runs every 5 minutes
+• Uses file-based state only
+
+No Mac required.
+No conversation memory.
+Deterministic. Modular. Scalable.
+
+⸻
+
+🧱 TECH STACK
+
+Backend:
+	•	Node.js 20
+	•	TypeScript
+	•	Express
+	•	node-cron
+	•	execa (to run EAS CLI)
+	•	fs/promises
+	•	Moonshot API client
+
+Mobile Output:
+	•	Expo (latest SDK)
+	•	TypeScript
+	•	Expo Router
+	•	RevenueCat (react-native-purchases)
+	•	AsyncStorage
+	•	EAS configuration
+
+⸻
+
+📁 REPO STRUCTURE
+
+/atlas
+  /core
+    atlas.ts
+    phaseRouter.ts
+  /agents
+    OrionResearch.ts
+    VegaValidation.ts
+    TitanFeasibility.ts
+    NovaPRD.ts
+    VulcanExpoBuilder.ts
+    AegisReviewer.ts
+    SentinelQuality.ts
+    GlyphAssets.ts
+    MercuryASO.ts
+    EchoPromo.ts
+    PulseMarketing.ts
+  /projects
+  /templates
+    /expo-base
+  /analytics
+    logs.json
+  /marketing
+  /config
+    bundleRegistry.json
+/server
+  server.ts
+  scheduler.ts
+  moonshot.ts
+  easRunner.ts
+  appStoreMetadata.ts
+  killEngine.ts
+  promoteEngine.ts
+  scoringEngine.ts
+.env
+README.md
+
+
+⸻
+
+🔐 ENVIRONMENT VARIABLES
+
+MOONSHOT_API_KEY=
+REVENUECAT_API_KEY=
+EAS_PROJECT_ID=
+ASC_KEY_ID=
+ASC_ISSUER_ID=
+ASC_PRIVATE_KEY=
+APPLE_TEAM_ID=
+
+
+⸻
+
+🧠 MOONSHOT CLIENT (moonshot.ts)
+
+Requirements:
+
+• Model: Kimi K2.5
+• Temperature: 0.3
+• Max tokens: 8000
+• Strict JSON output mode
+• Retry malformed JSON
+• Log token usage
+
+All agents must use this wrapper.
+
+⸻
+
+🏛 ATLAS ORCHESTRATOR (atlas.ts)
+
+Runs every 5 minutes.
+
+Responsibilities:
+
+• Check active project count (max 5)
+• Pull from idea queue if capacity
+• Read each project’s state.json
+• Route to correct agent
+• Update phase
+• Trigger killEngine
+• Trigger promoteEngine
+• If phase = ready_for_eas → trigger build + upload
+• Log everything
+
+Atlas NEVER loads large files.
+
+⸻
+
+📁 PROJECT STRUCTURE
+
+Each project:
+
+/projects/{slug}/
+  state.json
+  opportunity.json
+  validation.json
+  feasibility.json
+  prd.md
+  build/
+  assets/
+  aso.json
+  metrics.json
+
+state.json:
+
+{
+  "track": "experiment",
+  "phase": "research",
+  "quality_score": 0,
+  "failures": 0,
+  "status": "active",
+  "bundleId": "",
+  "version": "1.0.0"
+}
+
+
+⸻
+
+🔁 PHASE PIPELINE
+
+Phases:
+
+research
+validation
+feasibility
+prd
+build
+review
+quality
+assets
+aso
+promo
+marketing
+ready_for_eas
+building
+uploaded
+
+Atlas moves forward only if required file exists.
+
+⸻
+
+👥 AGENT DEFINITIONS
+
+Each agent:
+
+• Reads specific input file
+• Calls Moonshot
+• Writes structured output
+• Updates state
+• Exits
+
+All agents export:
+
+execute(projectPath: string): Promise<void>
+
+
+⸻
+
+🏗 VULCAN EXPO BUILDER
+
+Must:
+
+• Clone /templates/expo-base
+• Inject project name
+• Generate screens
+• Inject RevenueCat config
+• Inject paywall
+• Inject onboarding
+• Generate unique bundle ID
+• Update app.json
+• Update eas.json
+• Save to /projects/{slug}/build/
+
+Bundle ID format:
+
+com.atlas.{slug}
+
+Ensure uniqueness using bundleRegistry.json.
+
+⸻
+
+💰 MONETIZATION
+
+Use RevenueCat only.
+
+Rules:
+
+Experiment:
+• Hard paywall default
+• Minimal trial
+
+Portfolio:
+• 7-day free trial
+• Gated feature logic
+• Onboarding upsell
+
+Inject API key automatically.
+
+⸻
+
+🧪 QUALITY GATES
+
+SentinelQuality checks:
+
+• app.json exists
+• bundleId exists
+• RevenueCat imported
+• Paywall component exists
+• At least one feature screen
+• Onboarding (portfolio only)
+
+Score:
+
+Experiment pass ≥ 7.5
+Portfolio pass ≥ 8.5
+
+3 failures → flagged
+
+⸻
+
+☠️ KILL ENGINE
+
+Experiment kill if:
+
+• installs < 50 after 30 days
+• trial_conversion < 3%
+• retention_day1 < 20%
+
+Portfolio kill if:
+
+• quality < 8.5 after 3 retries
+
+Killed projects:
+
+"status": "killed"
+
+Atlas ignores killed projects.
+
+⸻
+
+🚀 PROMOTE ENGINE
+
+Promote experiment if:
+
+• installs > 200
+• trial_conversion > 5%
+• retention_day1 > 30%
+
+Then:
+
+track = "portfolio"
+phase = "prd"
+
+Rebuild polished version.
+
+⸻
+
+⚙️ EAS AUTOMATION (easRunner.ts)
+
+When phase = ready_for_eas:
+	1.	Run:
+
+eas build --platform ios --non-interactive
+
+
+	2.	Wait for completion
+	3.	Run:
+
+eas submit --platform ios --non-interactive
+
+
+	4.	Update state:
+
+phase = "uploaded"
+
+Do NOT auto-submit for review.
+
+⸻
+
+📦 METADATA UPLOAD (appStoreMetadata.ts)
+
+Using App Store Connect API:
+
+Upload:
+
+• Title
+• Subtitle
+• Keywords
+• Description
+• Screenshots
+• Pricing tier
+
+Stop before review submission.
+
+⸻
+
+📢 MARKETING SYSTEM
+
+PulseMarketing generates:
+
+• TikTok hooks
+• Instagram captions
+• Hashtags
+• Script outlines
+
+Saved in:
+
+/marketing/{slug}.json
+
+No auto-posting.
+
+⸻
+
+📊 ANALYTICS FILE
+
+metrics.json:
+
+{
+  "installs": 0,
+  "trial_conversion": 0,
+  "retention_day1": 0,
+  "retention_day7": 0,
+  "revenue": 0
+}
+
+Used for kill/promote.
+
+⸻
+
+⏱ SCHEDULER (scheduler.ts)
+
+*/5 * * * * → Atlas.run()
+
+
+⸻
+
+🛑 SUBMISSION SAFETY RULE
+
+Atlas must:
+
+• Upload build
+• Upload metadata
+• NOT call final submit endpoint
+• Wait for manual review click
+
+⸻
+
+🎯 SYSTEM GUARANTEES
+
+After build:
+
+Atlas can:
+
+• Generate app
+• Configure EAS
+• Trigger cloud build
+• Upload to App Store Connect
+• Inject metadata
+• Upload screenshots
+• Prepare pricing
+• Stop before review
+
+Manual step:
+
+Click “Submit for Review”.
+
+⸻
+
+🚀 RESULT
+
+You now have:
+
+Fully autonomous:
+Idea → Build → Upload
+
+Without Mac.
+
+Without manual build steps.
+
+Without Expo UI interaction.
+
+⸻
+
+Now.
+
+The next most critical layer is:
+	1.	Writing the EAS automation module correctly
+	2.	Writing Atlas orchestrator logic
+	3.	Writing the Expo Builder agent
+	4.	Designing a control dashboard
+
+Pick one and we build it properly.
