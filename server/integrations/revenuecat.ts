@@ -122,8 +122,8 @@ export async function createRevenueCatApp(project: Project): Promise<boolean> {
       },
       body: JSON.stringify({
         name: project.name,
-        type: "apple_app_store",
-        bundle_id: project.bundleId,
+        type: "app_store",
+        app_store: { bundle_id: project.bundleId },
       }),
     });
 

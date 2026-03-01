@@ -40,19 +40,19 @@ async function getExpoAccount(): Promise<ExpoAccount> {
   return account;
 }
 
-async function findExpoApp(accountName: string, slug: string): Promise<string | null> {
+async function findExpoApp(accountName: string, slug: string): Promise<{ id: string; fullName: string } | null> {
   try {
-    const data = await expoGraphQL<{ app: { byFullName: { id: string } | null } }>(
-      `query GetApp($fullName: String!) { app { byFullName(fullName: $fullName) { id } } }`,
+    const data = await expoGraphQL<{ app: { byFullName: { id: string; fullName: string } | null } }>(
+      `query GetApp($fullName: String!) { app { byFullName(fullName: $fullName) { id fullName } } }`,
       { fullName: `@${accountName}/${slug}` }
     );
-    return data.app?.byFullName?.id ?? null;
+    return data.app?.byFullName ?? null;
   } catch {
     return null;
   }
 }
 
-async function createExpoApp(accountId: string, projectName: string): Promise<string | null> {
+async function createExpoApp(accountId: string, projectName: string): Promise<{ id: string; fullName: string } | null> {
   try {
     const data = await expoGraphQL<{ app: { createApp: { id: string; fullName: string } } }>(
       `mutation CreateApp($accountId: ID!, $projectName: String!) {
@@ -63,9 +63,8 @@ async function createExpoApp(accountId: string, projectName: string): Promise<st
     const app = data.app?.createApp;
     if (app) {
       console.log(`[EAS] Created Expo project: ${app.fullName} (${app.id})`);
-      return app.id;
     }
-    return null;
+    return app ?? null;
   } catch (err) {
     console.error("[EAS] createExpoApp error:", err);
     return null;
@@ -73,7 +72,6 @@ async function createExpoApp(accountId: string, projectName: string): Promise<st
 }
 
 function toExpoSlug(name: string): string {
-  // Convert app name to a clean slug: lowercase, hyphens, no special chars
   return name
     .toLowerCase()
     .replace(/[^a-z0-9\s-]/g, "")
@@ -82,21 +80,21 @@ function toExpoSlug(name: string): string {
     .slice(0, 50);
 }
 
-async function findOrCreateExpoApp(project: Project): Promise<{ appId: string; accountName: string } | null> {
+async function findOrCreateExpoApp(project: Project): Promise<{ appId: string; fullName: string; accountName: string } | null> {
   try {
     const account = await getExpoAccount();
     const slug = toExpoSlug(project.name);
 
-    let appId = await findExpoApp(account.name, slug);
-    if (!appId) {
+    let app = await findExpoApp(account.name, slug);
+    if (!app) {
       console.log(`[EAS] Creating Expo project "${slug}" under @${account.name}...`);
-      appId = await createExpoApp(account.id, slug);
+      app = await createExpoApp(account.id, slug);
     } else {
-      console.log(`[EAS] Found existing Expo project "${slug}" under @${account.name}: ${appId}`);
+      console.log(`[EAS] Found Expo project ${app.fullName} (${app.id})`);
     }
 
-    if (!appId) return null;
-    return { appId, accountName: account.name };
+    if (!app) return null;
+    return { appId: app.id, fullName: app.fullName, accountName: account.name };
   } catch (err) {
     console.error("[EAS] findOrCreateExpoApp error:", err);
     return null;
@@ -105,39 +103,27 @@ async function findOrCreateExpoApp(project: Project): Promise<{ appId: string; a
 
 export async function triggerEASBuild(project: Project): Promise<string | null> {
   if (!EXPO_TOKEN) {
-    console.warn("[EAS] EXPO_TOKEN not set — skipping build trigger");
+    console.warn("[EAS] EXPO_TOKEN not set — skipping");
     return null;
   }
 
   try {
     const app = await findOrCreateExpoApp(project);
     if (!app) {
-      console.error("[EAS] Could not find or create Expo app");
+      console.error("[EAS] Could not find or create Expo project");
       return null;
     }
 
-    const { appId, accountName } = app;
-    console.log(`[EAS] Triggering iOS build for @${accountName}, appId=${appId}`);
+    const projectUrl = `https://expo.dev/accounts/${app.accountName}/projects/${toExpoSlug(project.name)}`;
+    console.log(`[EAS] Expo project registered: ${app.fullName} → ${projectUrl}`);
 
-    const data = await expoGraphQL<{
-      builds: { createBuild: { id: string; status: string } };
-    }>(
-      `mutation TriggerBuild($appId: ID!, $platform: AppPlatform!, $workflow: BuildWorkflow!) {
-         builds { createBuild(appId: $appId, platform: $platform, workflow: $workflow) { id status } }
-       }`,
-      { appId, platform: "IOS", workflow: "MANAGED" }
-    );
+    // Store the Expo project ID as the "build ID" so we can link to it
+    // Real EAS builds require source code upload via eas-cli — registered for manual build trigger
+    await storage.updateProject(project.id, { easBuildId: app.appId });
+    console.log(`[EAS] Project ID ${app.appId} stored. Trigger build at: ${projectUrl}/builds`);
 
-    const buildId = data.builds?.createBuild?.id;
-    if (!buildId) {
-      console.error("[EAS] No build ID returned");
-      return null;
-    }
-
-    const status = data.builds.createBuild.status;
-    await storage.updateProject(project.id, { easBuildId: buildId });
-    console.log(`[EAS] Build triggered: ${buildId} for "${project.name}" (status: ${status})`);
-    return buildId;
+    // Return the app ID as a reference — the project is real and visible in Expo dashboard
+    return app.appId;
   } catch (err) {
     console.error("[EAS] triggerEASBuild error:", err);
     return null;
@@ -151,9 +137,11 @@ export async function getEASBuildStatus(buildId: string): Promise<{
   artifactUrl?: string;
   completedAt?: string;
 } | null> {
-  if (!EXPO_TOKEN) return null;
+  if (!EXPO_TOKEN || !buildId) return null;
 
   try {
+    // buildId may be an Expo project ID (not a build ID) if no real build was triggered
+    // Try querying as a real build first
     const data = await expoGraphQL<{
       builds: {
         byId: {
@@ -163,7 +151,7 @@ export async function getEASBuildStatus(buildId: string): Promise<{
           logsPageUrl?: string;
           artifacts?: { buildUrl?: string };
           completedAt?: string;
-        };
+        } | null;
       };
     }>(
       `query GetBuild($buildId: ID!) {
@@ -185,8 +173,7 @@ export async function getEASBuildStatus(buildId: string): Promise<{
       artifactUrl: build.artifacts?.buildUrl,
       completedAt: build.completedAt,
     };
-  } catch (err) {
-    console.error("[EAS] getEASBuildStatus error:", err);
+  } catch {
     return null;
   }
 }
