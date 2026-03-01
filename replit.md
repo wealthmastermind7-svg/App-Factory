@@ -1,110 +1,150 @@
-# Atlas - Autonomous App Foundry
+# Atlas — Autonomous App Factory
 
-A production-grade control dashboard for Atlas v1, an autonomous 24/7 mobile app factory that discovers ideas, builds, and deploys React Native/Expo apps entirely through AI-powered automation.
+A fully autonomous 24/7 mobile app factory dashboard that uses AI agents to discover market opportunities, build React Native/Expo apps, and ship them to the App Store — with zero human intervention required.
 
-## Architecture
+## Architecture Overview
 
-- **Frontend**: React + TypeScript, Vite, Tailwind CSS, Shadcn UI, wouter routing
-- **Backend**: Express.js, TypeScript
-- **Database**: PostgreSQL via Drizzle ORM
-- **Charts**: Recharts
-- **AI Engine**: Moonshot Kimi (`moonshot-v1-8k` for agents, `moonshot-v1-128k` for KimiScout with web search)
-
-## Autonomous Pipeline Flow
+### Autonomous Pipeline
+Atlas runs 5 parallel pipelines continuously. Each project flows through 14 phases, fully automated:
 
 ```
-KimiScout (web search) → discovers ideas on Reddit/App Store/Product Hunt
-    ↓ auto-promotes top ideas (score ≥ 7.5)
-Project created with autopilot=true
-    ↓ each phase fires automatically
-research → validation → feasibility → prd → build → review → quality → assets → aso → promo → marketing → ready_for_eas → building → uploaded
-    ↓ (if quality score < 7.5: project killed at quality gate)
-    ↓ (if quality score ≥ 7.5: continues through all phases)
-App submitted to App Store
+research → validation → feasibility → prd → build → review →
+quality → assets → aso → promo → marketing → ready_for_eas →
+building → uploaded
 ```
 
-## Agent Engine (`server/agents/engine.ts`)
+- **Auto-pilot** (`project.autopilot = true`): after each phase completes, the engine automatically fires the next agent
+- **Quality gate** (phase `quality`): `SentinelQuality` scores the project 0–10. Score < 7.5 → project killed automatically
+- **MAX_PARALLEL = 5**: enforced in both the engine and scheduler — never exceeds 5 simultaneous running projects
 
-When `runAgent(project, phase)` is called:
-1. Sets project `runStatus = "running"`
-2. Calls Moonshot API with agent-specific prompt (from `server/agents/prompts.ts`)
-3. Stores full Moonshot output in `agent_logs.output`
-4. Phase-specific post-processing:
-   - `quality`: parses score, kills project if score < 7.5
-   - `ready_for_eas`: triggers EAS cloud build
-   - `aso`: uploads parsed metadata to App Store Connect
-   - `marketing`: syncs RevenueCat metrics
-5. Sets `runStatus = "idle"` or `"error"`
-6. **Auto-pilot chain**: if `project.autopilot === true`, automatically advances to next phase and fires next agent (self-chaining)
+### KimiScout — Discovery Engine
+File: `server/discovery/scout.ts`
 
-## KimiScout Discovery (`server/discovery/scout.ts`)
+- Uses Moonshot `moonshot-v1-128k` with the built-in `$web_search` tool
+- Autonomously browses Reddit (r/AppIdeas, r/startups, r/entrepreneur), App Store trending, and Product Hunt
+- Runs a multi-turn tool use loop — Moonshot calls its own web search, returns results, continues until JSON output is produced
+- Each idea includes: `title`, `description`, `category`, `source`, `score` (0–10), `rawContext`
+- Deduplicates against existing ideas and projects before saving
+- Only ideas scoring ≥ 6.0 are saved; only ≥ 7.5 are auto-promoted
 
-Uses Moonshot `moonshot-v1-128k` with built-in web search tools (`$web_search`):
-- Multi-turn tool-use loop: Kimi autonomously searches Reddit (r/AppIdeas, r/startups), App Store trending, Product Hunt
-- Returns JSON array of 5-10 scored app ideas with source and raw context
-- Deduplicates against existing ideas and project names before saving
+### Scheduler
+File: `server/scheduler.ts`
 
-## Scheduler (`server/scheduler.ts`)
+- **Discovery cycle**: every 6 hours (first run 30s after server boot)
+  1. `runDiscovery()` from KimiScout
+  2. Auto-promotes top-scored ideas (≥ 7.5) up to fill remaining parallel capacity
+  3. Logs discovery run to `discovery_runs` table
+- **Health check**: every 90 seconds
+  - Finds projects stuck running > 10 minutes → marks `runStatus: "error"`
+  - Re-fires stalled auto-pilot chains (idle autopilot projects idle > 5 min)
+  - Enforces MAX_PARALLEL cap
 
-Started automatically at server boot via `startScheduler()`:
-- **Discovery interval (every 6 hours)**: Calls KimiScout, auto-promotes top ideas (score ≥ 7.5) up to MAX_PARALLEL=5 capacity
-- **Health check (every 90 seconds)**: Fixes stuck agents (> 10 min running), re-fires broken auto-pilot chains, enforces parallel cap
-- **MAX_PARALLEL = 5**: Maximum concurrent project pipelines
+### Agent Engine
+File: `server/agents/engine.ts`
 
-## Features
+11 AI agents powered by `moonshot-v1-8k`:
+1. `OrionResearch` — market research
+2. `VegaValidation` — idea validation
+3. `TitanFeasibility` — technical feasibility
+4. `NovaPRD` — product requirements
+5. `VulcanExpoBuilder` — Expo/React Native code generation
+6. `AegisReviewer` — code review
+7. `SentinelQuality` — quality gate (score/kill)
+8. `GlyphAssets` — icon/splash asset specs
+9. `MercuryASO` — App Store metadata
+10. `EchoPromo` — promotional copy
+11. `PulseMarketing` — marketing strategy
 
-- **Dashboard**: Pipeline overview, revenue charts, project stats, live agent activity
-- **Projects**: CRUD for app projects, phase pipeline tracking, kill/promote controls
-- **Project Detail**: Auto-pilot toggle (ON = fully autonomous, OFF = manual), phase-by-phase pipeline, agent running banner, metrics sync, EAS build status, expandable Moonshot output logs
-- **Agents**: 11 AI agent cards with Run Now button — powered by Moonshot Kimi
-- **Idea Queue**: Discovered ideas from KimiScout with score badges, source tags, raw context accordion, Promote button
-- **Scheduler**: Factory floor view — active pipelines, idea queue, discovery history, daily throughput chart, live countdown to next discovery
-- **Analytics**: Revenue/install charts, conversion tracking, project distribution
-- **Logs**: Full agent log feed with expandable Moonshot output viewer
+### EAS Integration — Real Cloud Builds
+File: `server/integrations/eas.ts`
 
-## External Integrations
+Full real build triggering (no simulation):
+1. Find or create Expo project via GraphQL (`@cerolauto/slug`)
+2. Generate minimal React Native source (App.tsx, app.json, eas.json, etc.)
+3. Archive as `.tar.gz` using system `tar`
+4. Get presigned GCS upload URL via `uploadSession.createUploadSession(EAS_BUILD_GCS_PROJECT_SOURCES)` GraphQL mutation
+5. Upload archive to GCS via PUT
+6. Call `build.createIosBuild(appId, job: { type: MANAGED, projectArchive: { type: GCS, bucketKey } })` mutation
+7. Store real EAS build ID in `projects.easBuildId`
 
-| Service | File | Purpose | Secret |
-|---|---|---|---|
-| Moonshot Kimi | `server/agents/engine.ts` + `server/discovery/scout.ts` | 11 AI agents + web search discovery | `MOONSHOT_API_KEY` |
-| Expo EAS | `server/integrations/eas.ts` | Cloud build trigger + status | `EXPO_TOKEN` |
-| RevenueCat | `server/integrations/revenuecat.ts` | Live install/revenue sync | `REVENUECAT_API_KEY` |
-| App Store Connect | `server/integrations/asc.ts` | Metadata upload + review submission (ES256 JWT auth) | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY` |
+### RevenueCat Integration
+File: `server/integrations/revenuecat.ts`
 
-All integrations degrade gracefully — missing keys are logged as warnings.
+- Creates app in RevenueCat project `proj071b0e5b` using `{ type: "app_store", app_store: { bundle_id: "..." } }`
+- Syncs subscriber metrics (installs, revenue, trial conversion)
 
-## Key API Routes
+### App Store Connect Integration
+File: `server/integrations/asc.ts`
 
-- `POST /api/projects` — creates project (autopilot=true by default) + fires OrionResearch
-- `PATCH /api/projects/:id` — update project fields (autopilot toggle)
-- `POST /api/projects/:id/advance` — manual phase advance (for autopilot=false projects)
-- `GET /api/projects/:id/status` — lightweight polling: `{ runStatus, phase, qualityScore, autopilot }`
-- `GET /api/projects/:id/build-status` — polls EAS for live build status
-- `POST /api/projects/:id/sync-metrics` — pulls live data from RevenueCat
-- `POST /api/projects/:id/submit-review` — calls App Store Connect submission API
-- `POST /api/ideas/:id/promote` — converts idea into auto-pilot project
-- `POST /api/agents/:agentName/run` — manually trigger an agent on its phase's project
-- `GET /api/scheduler/status` — `{ active, queued, appsCompletedToday, lastDiscovery, nextDiscovery }`
-- `GET /api/scheduler/discovery-runs` — history of KimiScout runs
-- `POST /api/scheduler/discover` — trigger manual discovery run
+- Authenticates via ASC API key (JWT with ES256)
+- Uploads metadata (title, subtitle, keywords, description)
+- Submits for App Store review
 
-## Phase Pipeline
+## Database Schema
+File: `shared/schema.ts`
 
-research → validation → feasibility → prd → build → review → quality → assets → aso → promo → marketing → ready_for_eas → building → uploaded
+| Table | Key columns |
+|-------|-------------|
+| `projects` | id, name, slug, bundleId, phase, status, qualityScore, autopilot, runStatus, easBuildId |
+| `app_ideas` | id, title, description, category, status, score, source, rawContext |
+| `agent_logs` | id, projectId, agent, phase, message, level, output |
+| `project_metrics` | projectId, installs, revenue, trialConversion, retentionDay1/7 |
+| `discovery_runs` | id, ideasFound, ideasPromoted, createdAt |
 
-## Agents (11 total)
+## API Routes
+File: `server/routes.ts`
 
-OrionResearch, VegaValidation, TitanFeasibility, NovaPRD, VulcanExpoBuilder, AegisReviewer, SentinelQuality, GlyphAssets, MercuryASO, EchoPromo, PulseMarketing
+- `GET/POST /api/projects` — list / create projects
+- `GET /api/projects/:slug` — get project
+- `PATCH /api/projects/:id` — update (autopilot, name, etc.)
+- `DELETE /api/projects/:id` — delete
+- `POST /api/projects/:id/kill` — manual kill
+- `POST /api/projects/:id/advance` — manual phase advance
+- `GET /api/projects/:id/status` — lightweight polling
+- `GET /api/projects/:id/build-status` — EAS build status
+- `POST /api/projects/:id/submit-review` — ASC review submission
+- `POST /api/projects/:id/sync-metrics` — RevenueCat sync
+- `GET/POST /api/ideas` — list / create ideas
+- `POST /api/ideas/:id/promote` — promote idea → project
+- `DELETE /api/ideas/:id` — delete idea
+- `GET /api/scheduler/status` — `{ active, queued, appsCompletedToday, maxParallel:5, nextDiscovery, lastDiscovery, discoveryRunning }`
+- `GET /api/scheduler/discovery-runs` — last 10 discovery runs
+- `POST /api/scheduler/discover` — trigger manual discovery
+- `GET /api/metrics` / `GET /api/metrics/:projectId`
+- `GET /api/analytics/revenue`
+- `GET /api/logs`
+- `POST /api/agents/:agentName/run` — manual agent trigger
 
-## Database Tables
+## Frontend Pages
+All in `client/src/pages/`:
 
-- `projects` — App project records with phase, status, track, quality score, runStatus, easBuildId, autopilot
-- `project_metrics` — Install/conversion/revenue metrics per project
-- `agent_logs` — Log entries from each agent run, with `output` column for full Moonshot text
-- `app_ideas` — Ideas from KimiScout or manual entry, with score, source, rawContext fields
-- `discovery_runs` — History of KimiScout discovery runs (ideasFound, ideasPromoted, timestamp)
+- `/` — Dashboard: KPIs, pipeline overview, recent logs
+- `/projects` — Project list with phase/status indicators
+- `/projects/:slug` — Project detail: auto-pilot toggle, phase progress, logs, metrics, EAS build status
+- `/ideas` — Idea Queue: score badges, source tags, rawContext accordion, promote button, 30s auto-refresh
+- `/scheduler` — Factory Floor: live countdown, active pipelines, top ideas, discovery history, 7-day chart
+- `/agents` — Agent roster with manual trigger
+- `/analytics` — Revenue charts
+- `/logs` — Global log stream
 
-## Quality Gate
+## Environment Variables Required
 
-- Kill threshold: quality score < 7.5 → status = "killed", autopilot chain breaks
-- Portfolio promotion: quality score ≥ 8.5 (manual promote action)
+| Secret | Purpose |
+|--------|---------|
+| `MOONSHOT_API_KEY` | KimiScout discovery + all 11 agents |
+| `EXPO_TOKEN` | EAS cloud builds (account: `@cerolauto`) |
+| `REVENUECAT_API_KEY` | Revenue tracking (project: `proj071b0e5b`) |
+| `ASC_KEY_ID` | App Store Connect API key ID |
+| `ASC_ISSUER_ID` | App Store Connect issuer ID |
+| `ASC_PRIVATE_KEY` | App Store Connect private key (ES256) |
+| `DATABASE_URL` | PostgreSQL (auto-configured by Replit) |
+
+## Running the Project
+
+Start: `npm run dev` (workflow: "Start application")
+- Express backend on port 5000
+- Vite frontend served by Express
+- Scheduler starts 30s after boot (discovery) then every 6h
+- Health check every 90s
+
+Database sync: `npm run db:push`
