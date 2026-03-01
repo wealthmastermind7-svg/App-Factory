@@ -1,8 +1,8 @@
 import { storage } from "../storage";
 import { getAgentPrompt } from "./prompts";
 import { triggerEASBuild } from "../integrations/eas";
-import { syncRevenueCatMetrics } from "../integrations/revenuecat";
-import { uploadASCMetadata } from "../integrations/asc";
+import { syncRevenueCatMetrics, createRevenueCatApp } from "../integrations/revenuecat";
+import { uploadASCMetadata, findOrCreateASCApp } from "../integrations/asc";
 import type { Project } from "@shared/schema";
 import { PHASES } from "@shared/schema";
 
@@ -166,12 +166,16 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
       await storage.updateProject(project.id, { runStatus: "idle" });
       const freshProject = await storage.getProjectById(project.id);
       if (freshProject) {
+        // Register app in RevenueCat so revenue tracking is ready
+        await createRevenueCatApp(freshProject);
         await syncRevenueCatMetrics(freshProject);
       }
     } else if (phase === "aso") {
       await storage.updateProject(project.id, { runStatus: "idle" });
       const freshProject = await storage.getProjectById(project.id);
       if (freshProject) {
+        // Find or create the app in App Store Connect first
+        await findOrCreateASCApp(freshProject);
         const metadata = parseASCMetadata(output);
         await uploadASCMetadata(freshProject, metadata);
       }

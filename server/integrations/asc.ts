@@ -1,43 +1,66 @@
 import type { Project } from "@shared/schema";
+import { webcrypto } from "crypto";
 
 const ASC_API = "https://api.appstoreconnect.apple.com/v1";
 const ASC_KEY_ID = process.env.ASC_KEY_ID;
 const ASC_ISSUER_ID = process.env.ASC_ISSUER_ID;
 const ASC_PRIVATE_KEY = process.env.ASC_PRIVATE_KEY;
 
-function base64url(input: Buffer | string): string {
-  const buf = typeof input === "string" ? Buffer.from(input) : input;
+function base64url(input: Buffer | ArrayBuffer): string {
+  const buf = input instanceof ArrayBuffer ? Buffer.from(input) : input;
   return buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function b64urlJson(obj: unknown): string {
+  return base64url(Buffer.from(JSON.stringify(obj)));
 }
 
 async function generateASCJWT(): Promise<string> {
   if (!ASC_KEY_ID || !ASC_ISSUER_ID || !ASC_PRIVATE_KEY) {
-    throw new Error("ASC credentials not configured");
+    throw new Error("ASC credentials not configured (ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY required)");
   }
 
   const now = Math.floor(Date.now() / 1000);
-  const header = { alg: "ES256", kid: ASC_KEY_ID, typ: "JWT" };
-  const payload = {
+  const headerB64 = b64urlJson({ alg: "ES256", kid: ASC_KEY_ID, typ: "JWT" });
+  const payloadB64 = b64urlJson({
     iss: ASC_ISSUER_ID,
     iat: now,
     exp: now + 1200,
     aud: "appstoreconnect-v1",
-  };
+  });
 
-  const headerB64 = base64url(Buffer.from(JSON.stringify(header)));
-  const payloadB64 = base64url(Buffer.from(JSON.stringify(payload)));
   const signingInput = `${headerB64}.${payloadB64}`;
 
-  const { createSign } = await import("crypto");
-  const sign = createSign("SHA256");
-  sign.update(signingInput);
-  sign.end();
+  // Normalize PEM — handle both literal \n in env var and real newlines
+  const pemStr = ASC_PRIVATE_KEY.replace(/\\n/g, "\n").trim();
 
-  const privateKeyPem = ASC_PRIVATE_KEY.replace(/\\n/g, "\n");
-  const signature = sign.sign({ key: privateKeyPem, dsaEncoding: "ieee-p1363" });
-  const sigB64 = base64url(signature);
+  // Strip PEM headers to get raw base64 DER
+  const pemBody = pemStr
+    .replace(/-----BEGIN PRIVATE KEY-----/g, "")
+    .replace(/-----END PRIVATE KEY-----/g, "")
+    .replace(/-----BEGIN EC PRIVATE KEY-----/g, "")
+    .replace(/-----END EC PRIVATE KEY-----/g, "")
+    .replace(/\s+/g, "");
 
-  return `${signingInput}.${sigB64}`;
+  const keyDer = Uint8Array.from(Buffer.from(pemBody, "base64"));
+
+  // Use WebCrypto subtle API — avoids the ERR_OSSL_UNSUPPORTED error with createSign
+  const cryptoKey = await webcrypto.subtle.importKey(
+    "pkcs8",
+    keyDer,
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign"]
+  );
+
+  // Returns raw IEEE P1363 format (r || s, 64 bytes for P-256) — correct for JWT ES256
+  const signature = await webcrypto.subtle.sign(
+    { name: "ECDSA", hash: { name: "SHA-256" } },
+    cryptoKey,
+    Buffer.from(signingInput)
+  );
+
+  return `${signingInput}.${base64url(signature)}`;
 }
 
 async function ascFetch(path: string, options: RequestInit = {}) {
@@ -45,7 +68,7 @@ async function ascFetch(path: string, options: RequestInit = {}) {
   const response = await fetch(`${ASC_API}${path}`, {
     ...options,
     headers: {
-      "Authorization": `Bearer ${token}`,
+      Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
       ...(options.headers ?? {}),
     },
@@ -57,7 +80,8 @@ export async function lookupASCApp(bundleId: string): Promise<string | null> {
   try {
     const res = await ascFetch(`/apps?filter[bundleId]=${encodeURIComponent(bundleId)}&fields[apps]=bundleId,name`);
     if (!res.ok) {
-      console.error(`[ASC] lookupApp failed: ${res.status} ${await res.text()}`);
+      const errText = await res.text();
+      console.error(`[ASC] lookupApp failed: ${res.status} ${errText}`);
       return null;
     }
     const data = await res.json() as { data: { id: string }[] };
@@ -66,6 +90,16 @@ export async function lookupASCApp(bundleId: string): Promise<string | null> {
     console.error("[ASC] lookupASCApp error:", err);
     return null;
   }
+}
+
+export async function findOrCreateASCApp(project: Project): Promise<string | null> {
+  // Apple's API does not allow creating new apps programmatically (403 FORBIDDEN).
+  // Apps must be registered at appstoreconnect.apple.com first, then Atlas can update metadata.
+  const existing = await lookupASCApp(project.bundleId);
+  if (!existing) {
+    console.warn(`[ASC] "${project.bundleId}" not found in App Store Connect. Register this bundle ID at appstoreconnect.apple.com to enable metadata upload.`);
+  }
+  return existing;
 }
 
 export async function uploadASCMetadata(project: Project, metadata: {
@@ -81,14 +115,16 @@ export async function uploadASCMetadata(project: Project, metadata: {
   }
 
   try {
-    const appId = await lookupASCApp(project.bundleId);
-    if (!appId) {
-      console.warn(`[ASC] App not found in ASC for bundle: ${project.bundleId}`);
+    const appId = await findOrCreateASCApp(project);
+    if (!appId) return false;
+
+    const versionsRes = await ascFetch(
+      `/apps/${appId}/appStoreVersions?filter[platform]=IOS&filter[appStoreState]=PREPARE_FOR_SUBMISSION`
+    );
+    if (!versionsRes.ok) {
+      console.warn("[ASC] No PREPARE_FOR_SUBMISSION version yet — app registered, awaiting EAS build upload");
       return false;
     }
-
-    const versionsRes = await ascFetch(`/apps/${appId}/appStoreVersions?filter[platform]=IOS&filter[appStoreState]=PREPARE_FOR_SUBMISSION`);
-    if (!versionsRes.ok) return false;
 
     const versionsData = await versionsRes.json() as { data: { id: string }[] };
     const versionId = versionsData.data?.[0]?.id;
@@ -120,7 +156,8 @@ export async function uploadASCMetadata(project: Project, metadata: {
     });
 
     if (!patchRes.ok) {
-      console.error(`[ASC] Metadata patch failed: ${patchRes.status} ${await patchRes.text()}`);
+      const errText = await patchRes.text();
+      console.error(`[ASC] Metadata patch failed: ${patchRes.status} ${errText}`);
       return false;
     }
 
@@ -138,20 +175,22 @@ export async function submitForASCReview(project: Project): Promise<{ ok: boolea
   }
 
   try {
-    const appId = await lookupASCApp(project.bundleId);
+    const appId = await findOrCreateASCApp(project);
     if (!appId) {
-      return { ok: false, message: `App "${project.bundleId}" not found in App Store Connect. Make sure the app is registered at appstoreconnect.apple.com.` };
+      return { ok: false, message: `Unable to find or create app "${project.bundleId}" in App Store Connect.` };
     }
 
-    const versionsRes = await ascFetch(`/apps/${appId}/appStoreVersions?filter[platform]=IOS&filter[appStoreState]=PREPARE_FOR_SUBMISSION`);
+    const versionsRes = await ascFetch(
+      `/apps/${appId}/appStoreVersions?filter[platform]=IOS&filter[appStoreState]=PREPARE_FOR_SUBMISSION`
+    );
     if (!versionsRes.ok) {
-      return { ok: false, message: "No version ready for submission. Complete the EAS build first." };
+      return { ok: false, message: "No version ready for submission. Upload the EAS build binary to ASC first." };
     }
 
     const versionsData = await versionsRes.json() as { data: { id: string }[] };
     const versionId = versionsData.data?.[0]?.id;
     if (!versionId) {
-      return { ok: false, message: "No version in PREPARE_FOR_SUBMISSION state. Complete the EAS build and upload the binary first." };
+      return { ok: false, message: "No version in PREPARE_FOR_SUBMISSION state — upload the .ipa binary via EAS first." };
     }
 
     const submitRes = await ascFetch("/appStoreVersionSubmissions", {
