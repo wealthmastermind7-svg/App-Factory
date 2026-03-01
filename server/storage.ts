@@ -1,7 +1,7 @@
 import { randomUUID } from "crypto";
 import { db } from "./db";
 import { projects, projectMetrics, agentLogs, appIdeas } from "@shared/schema";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc } from "drizzle-orm";
 import type {
   Project, InsertProject,
   ProjectMetrics, InsertMetrics,
@@ -15,6 +15,7 @@ export interface IStorage {
   getProjectById(id: string): Promise<Project | undefined>;
   createProject(data: Omit<InsertProject, "id">): Promise<Project>;
   updateProject(id: string, data: Partial<Project>): Promise<Project | undefined>;
+  deleteProject(id: string): Promise<void>;
 
   getMetrics(): Promise<ProjectMetrics[]>;
   getMetricsByProjectId(projectId: string): Promise<ProjectMetrics | undefined>;
@@ -51,6 +52,12 @@ export class DBStorage implements IStorage {
   async updateProject(id: string, data: Partial<Project>): Promise<Project | undefined> {
     const [p] = await db.update(projects).set({ ...data, updatedAt: new Date() }).where(eq(projects.id, id)).returning();
     return p;
+  }
+
+  async deleteProject(id: string): Promise<void> {
+    await db.delete(agentLogs).where(eq(agentLogs.projectId, id));
+    await db.delete(projectMetrics).where(eq(projectMetrics.projectId, id));
+    await db.delete(projects).where(eq(projects.id, id));
   }
 
   async getMetrics(): Promise<ProjectMetrics[]> {

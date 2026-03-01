@@ -15,15 +15,7 @@ import {
   AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer
 } from "recharts";
 
-const revenueData = [
-  { day: "Mon", revenue: 420 },
-  { day: "Tue", revenue: 680 },
-  { day: "Wed", revenue: 540 },
-  { day: "Thu", revenue: 920 },
-  { day: "Fri", revenue: 780 },
-  { day: "Sat", revenue: 1200 },
-  { day: "Sun", revenue: 1450 },
-];
+type RevenuePoint = { day: string; revenue: number };
 
 export default function Dashboard() {
   const { data: projects = [], isLoading: projectsLoading } = useQuery<Project[]>({
@@ -36,6 +28,10 @@ export default function Dashboard() {
 
   const { data: logs = [], isLoading: logsLoading } = useQuery<AgentLog[]>({
     queryKey: ["/api/logs"],
+  });
+
+  const { data: revenueData = [] } = useQuery<RevenuePoint[]>({
+    queryKey: ["/api/analytics/revenue"],
   });
 
   const active = projects.filter((p) => p.status === "active");
@@ -82,34 +78,40 @@ export default function Dashboard() {
             </CardTitle>
           </CardHeader>
           <CardContent className="px-4 pb-4 pt-0">
-            <ResponsiveContainer width="100%" height={160}>
-              <AreaChart data={revenueData} margin={{ top: 4, right: 4, left: -24, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.25} />
-                    <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <XAxis dataKey="day" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "hsl(var(--card))",
-                    border: "1px solid hsl(var(--card-border))",
-                    borderRadius: "6px",
-                    fontSize: "12px",
-                  }}
-                  formatter={(v: number) => [`$${v}`, "Revenue"]}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="revenue"
-                  stroke="hsl(var(--primary))"
-                  strokeWidth={2}
-                  fill="url(#revGrad)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+            {revenueData.length === 0 ? (
+              <div className="h-40 flex items-center justify-center text-sm text-muted-foreground">
+                No revenue data yet
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height={160}>
+                <AreaChart data={revenueData} margin={{ top: 4, right: 4, left: -24, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.25} />
+                      <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <XAxis dataKey="day" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "hsl(var(--card))",
+                      border: "1px solid hsl(var(--card-border))",
+                      borderRadius: "6px",
+                      fontSize: "12px",
+                    }}
+                    formatter={(v: number) => [`$${v}`, "Revenue"]}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="revenue"
+                    stroke="hsl(var(--primary))"
+                    strokeWidth={2}
+                    fill="url(#revGrad)"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
           </CardContent>
         </Card>
 

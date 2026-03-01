@@ -8,8 +8,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { AgentLog, Project } from "@shared/schema";
 import { AGENTS } from "@shared/schema";
-import { Activity, Search, AlertCircle, CheckCircle, Info, Filter, RefreshCw } from "lucide-react";
-import { formatDistanceToNow, format } from "date-fns";
+import { Activity, Search, AlertCircle, CheckCircle, Info, Filter, RefreshCw, X } from "lucide-react";
+import { formatDistanceToNow } from "date-fns";
 import { queryClient } from "@/lib/queryClient";
 
 const levelConfig = {
@@ -33,6 +33,20 @@ const agentColors: Record<string, string> = {
   PulseMarketing: "text-emerald-500",
 };
 
+const agentShortNames: Record<string, string> = {
+  OrionResearch: "Orion",
+  VegaValidation: "Vega",
+  TitanFeasibility: "Titan",
+  NovaPRD: "Nova",
+  VulcanExpoBuilder: "Vulcan",
+  AegisReviewer: "Aegis",
+  SentinelQuality: "Sentinel",
+  GlyphAssets: "Glyph",
+  MercuryASO: "Mercury",
+  EchoPromo: "Echo",
+  PulseMarketing: "Pulse",
+};
+
 export default function Logs() {
   const [search, setSearch] = useState("");
   const [levelFilter, setLevelFilter] = useState<string>("all");
@@ -45,6 +59,14 @@ export default function Logs() {
   const { data: projects = [] } = useQuery<Project[]>({
     queryKey: ["/api/projects"],
   });
+
+  const hasFilters = search !== "" || levelFilter !== "all" || agentFilter !== "all";
+
+  const clearFilters = () => {
+    setSearch("");
+    setLevelFilter("all");
+    setAgentFilter("all");
+  };
 
   const filtered = logs.filter((l) => {
     const matchSearch = search
@@ -63,17 +85,31 @@ export default function Logs() {
           <h1 className="text-xl sm:text-2xl font-bold text-foreground">Agent Logs</h1>
           <p className="text-sm text-muted-foreground mt-0.5">{logs.length} total log entries</p>
         </div>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => refetch()}
-          disabled={isFetching}
-          data-testid="button-refresh-logs"
-          className="gap-1.5"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
-          <span className="hidden sm:inline">Refresh</span>
-        </Button>
+        <div className="flex items-center gap-2">
+          {hasFilters && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={clearFilters}
+              data-testid="button-clear-filters"
+              className="gap-1.5 text-xs"
+            >
+              <X className="h-3 w-3" />
+              Clear
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => refetch()}
+            disabled={isFetching}
+            data-testid="button-refresh-logs"
+            className="gap-1.5"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
+            <span className="hidden sm:inline">Refresh</span>
+          </Button>
+        </div>
       </div>
 
       <div className="space-y-3">
@@ -88,27 +124,24 @@ export default function Logs() {
           />
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <Filter className="h-3 w-3 text-muted-foreground" />
-            <span className="text-xs text-muted-foreground">Level:</span>
-            {["all", "info", "success", "warn", "error"].map((l) => (
-              <button
-                key={l}
-                onClick={() => setLevelFilter(l)}
-                data-testid={`filter-level-${l}`}
-                className={`px-2 py-0.5 rounded text-xs font-medium transition-colors ${
-                  levelFilter === l ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
-                }`}
-              >
-                {l}
-              </button>
-            ))}
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-muted-foreground">Level:</span>
+          {["all", "info", "success", "warn", "error"].map((l) => (
+            <button
+              key={l}
+              onClick={() => setLevelFilter(l)}
+              data-testid={`filter-level-${l}`}
+              className={`px-2 py-0.5 rounded text-xs font-medium transition-colors ${
+                levelFilter === l ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+              }`}
+            >
+              {l}
+            </button>
+          ))}
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
-          <span className="text-xs text-muted-foreground self-center">Agent:</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-muted-foreground">Agent:</span>
           <button
             onClick={() => setAgentFilter("all")}
             className={`px-2 py-0.5 rounded text-xs font-medium transition-colors ${
@@ -121,11 +154,12 @@ export default function Logs() {
             <button
               key={a}
               onClick={() => setAgentFilter(a)}
+              data-testid={`filter-agent-${a}`}
               className={`px-2 py-0.5 rounded text-xs font-medium transition-colors ${
                 agentFilter === a ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
               }`}
             >
-              {a.replace(/([A-Z])/g, (m, c, i) => i > 0 ? c : c).replace(/[a-z]+/, "")}
+              {agentShortNames[a] ?? a}
             </button>
           ))}
         </div>
@@ -139,7 +173,15 @@ export default function Logs() {
         <Card>
           <CardContent className="py-16 text-center">
             <Activity className="h-12 w-12 text-muted-foreground/30 mx-auto mb-3" />
-            <p className="text-sm font-medium text-muted-foreground">No logs found</p>
+            <p className="text-sm font-medium text-muted-foreground">
+              {hasFilters ? "No logs match your filters" : "No logs yet"}
+            </p>
+            {hasFilters && (
+              <Button variant="outline" size="sm" onClick={clearFilters} className="mt-3 gap-1.5">
+                <X className="h-3 w-3" />
+                Clear filters
+              </Button>
+            )}
           </CardContent>
         </Card>
       ) : (

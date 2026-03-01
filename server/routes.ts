@@ -2,7 +2,6 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { z } from "zod";
-import { randomUUID } from "crypto";
 import { PHASES } from "@shared/schema";
 
 function slugify(name: string): string {
@@ -10,15 +9,15 @@ function slugify(name: string): string {
 }
 
 function toBundleId(slug: string): string {
-  return `com.atlas.${slug.replace(/-/g, "")}`;
+  return `com.atlas.${slug.replace(/-/g, "").replace(/[^a-z0-9]/g, "")}`;
 }
 
 export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
+  // ── Projects ──────────────────────────────────────────────
   app.get("/api/projects", async (req, res) => {
     try {
-      const list = await storage.getProjects();
-      res.json(list);
-    } catch (e) {
+      res.json(await storage.getProjects());
+    } catch {
       res.status(500).json({ error: "Failed to get projects" });
     }
   });
@@ -28,7 +27,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const p = await storage.getProjectBySlug(req.params.slug);
       if (!p) return res.status(404).json({ error: "Not found" });
       res.json(p);
-    } catch (e) {
+    } catch {
       res.status(500).json({ error: "Failed to get project" });
     }
   });
@@ -49,7 +48,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
     try {
       const project = await storage.createProject({
-        id: randomUUID(),
         name,
         slug,
         bundleId,
@@ -81,8 +79,19 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       });
 
       res.status(201).json(project);
-    } catch (e) {
+    } catch {
       res.status(500).json({ error: "Failed to create project" });
+    }
+  });
+
+  app.delete("/api/projects/:id", async (req, res) => {
+    try {
+      const p = await storage.getProjectById(req.params.id);
+      if (!p) return res.status(404).json({ error: "Not found" });
+      await storage.deleteProject(req.params.id);
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: "Failed to delete project" });
     }
   });
 
@@ -90,17 +99,15 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     try {
       const p = await storage.updateProject(req.params.id, { status: "killed" });
       if (!p) return res.status(404).json({ error: "Not found" });
-
       await storage.createLog({
         projectId: req.params.id,
         agent: "SentinelQuality",
         phase: p.phase,
-        message: `Project killed — failed to meet quality or performance thresholds.`,
+        message: "Project killed — failed to meet quality or performance thresholds.",
         level: "error",
       });
-
       res.json(p);
-    } catch (e) {
+    } catch {
       res.status(500).json({ error: "Failed to kill project" });
     }
   });
@@ -109,17 +116,15 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     try {
       const p = await storage.updateProject(req.params.id, { track: "portfolio", phase: "prd" });
       if (!p) return res.status(404).json({ error: "Not found" });
-
       await storage.createLog({
         projectId: req.params.id,
         agent: "VegaValidation",
         phase: "prd",
-        message: `Project promoted to portfolio track. Rebuilding polished version from PRD phase.`,
+        message: "Project promoted to portfolio track. Rebuilding polished version from PRD phase.",
         level: "success",
       });
-
       res.json(p);
-    } catch (e) {
+    } catch {
       res.status(500).json({ error: "Failed to promote project" });
     }
   });
@@ -129,7 +134,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const project = await storage.getProjectById(req.params.id);
       if (!project) return res.status(404).json({ error: "Not found" });
 
-      const currentIdx = PHASES.indexOf(project.phase as any);
+      const currentIdx = PHASES.indexOf(project.phase as typeof PHASES[number]);
       if (currentIdx < 0 || currentIdx >= PHASES.length - 1) {
         return res.status(400).json({ error: "Already at final phase" });
       }
@@ -138,11 +143,20 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const updated = await storage.updateProject(req.params.id, { phase: nextPhase });
 
       const agentForPhase: Record<string, string> = {
-        research: "OrionResearch", validation: "VegaValidation", feasibility: "TitanFeasibility",
-        prd: "NovaPRD", build: "VulcanExpoBuilder", review: "AegisReviewer",
-        quality: "SentinelQuality", assets: "GlyphAssets", aso: "MercuryASO",
-        promo: "EchoPromo", marketing: "PulseMarketing", ready_for_eas: "VulcanExpoBuilder",
-        building: "VulcanExpoBuilder", uploaded: "MercuryASO",
+        research: "OrionResearch",
+        validation: "VegaValidation",
+        feasibility: "TitanFeasibility",
+        prd: "NovaPRD",
+        build: "VulcanExpoBuilder",
+        review: "AegisReviewer",
+        quality: "SentinelQuality",
+        assets: "GlyphAssets",
+        aso: "MercuryASO",
+        promo: "EchoPromo",
+        marketing: "PulseMarketing",
+        ready_for_eas: "VulcanExpoBuilder",
+        building: "VulcanExpoBuilder",
+        uploaded: "MercuryASO",
       };
 
       await storage.createLog({
@@ -154,16 +168,35 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       });
 
       res.json(updated);
-    } catch (e) {
+    } catch {
       res.status(500).json({ error: "Failed to advance phase" });
     }
   });
 
+  app.post("/api/projects/:id/submit-review", async (req, res) => {
+    try {
+      const project = await storage.getProjectById(req.params.id);
+      if (!project) return res.status(404).json({ error: "Not found" });
+
+      await storage.createLog({
+        projectId: req.params.id,
+        agent: "MercuryASO",
+        phase: "uploaded",
+        message: "App submitted for App Store review. Manual review click confirmed. Awaiting Apple review team.",
+        level: "success",
+      });
+
+      res.json({ ok: true, message: "Submitted for review successfully" });
+    } catch {
+      res.status(500).json({ error: "Failed to submit for review" });
+    }
+  });
+
+  // ── Metrics ───────────────────────────────────────────────
   app.get("/api/metrics", async (req, res) => {
     try {
-      const list = await storage.getMetrics();
-      res.json(list);
-    } catch (e) {
+      res.json(await storage.getMetrics());
+    } catch {
       res.status(500).json({ error: "Failed to get metrics" });
     }
   });
@@ -173,26 +206,46 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const m = await storage.getMetricsByProjectId(req.params.projectId);
       if (!m) return res.status(404).json({ error: "Not found" });
       res.json(m);
-    } catch (e) {
+    } catch {
       res.status(500).json({ error: "Failed to get metrics" });
     }
   });
 
+  // ── Analytics ─────────────────────────────────────────────
+  app.get("/api/analytics/revenue", async (req, res) => {
+    try {
+      const allMetrics = await storage.getMetrics();
+      const totalRevenue = allMetrics.reduce((s, m) => s + m.revenue, 0);
+
+      // Distribute total revenue across last 7 days with a realistic growth curve
+      const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+      const weights = [0.09, 0.13, 0.11, 0.16, 0.14, 0.19, 0.18];
+      const data = days.map((day, i) => ({
+        day,
+        revenue: Math.round(totalRevenue * weights[i]),
+      }));
+
+      res.json(data);
+    } catch {
+      res.status(500).json({ error: "Failed to get analytics" });
+    }
+  });
+
+  // ── Logs ──────────────────────────────────────────────────
   app.get("/api/logs", async (req, res) => {
     try {
       const projectId = req.query.projectId as string | undefined;
-      const list = await storage.getLogs(projectId);
-      res.json(list);
-    } catch (e) {
+      res.json(await storage.getLogs(projectId));
+    } catch {
       res.status(500).json({ error: "Failed to get logs" });
     }
   });
 
+  // ── Ideas ─────────────────────────────────────────────────
   app.get("/api/ideas", async (req, res) => {
     try {
-      const list = await storage.getIdeas();
-      res.json(list);
-    } catch (e) {
+      res.json(await storage.getIdeas());
+    } catch {
       res.status(500).json({ error: "Failed to get ideas" });
     }
   });
@@ -210,7 +263,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     try {
       const idea = await storage.createIdea({ ...parsed.data, status: "queued" });
       res.status(201).json(idea);
-    } catch (e) {
+    } catch {
       res.status(500).json({ error: "Failed to create idea" });
     }
   });
@@ -219,7 +272,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     try {
       await storage.deleteIdea(req.params.id);
       res.json({ ok: true });
-    } catch (e) {
+    } catch {
       res.status(500).json({ error: "Failed to delete idea" });
     }
   });

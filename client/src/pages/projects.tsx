@@ -20,7 +20,7 @@ import { queryClient } from "@/lib/queryClient";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { Project, ProjectMetrics } from "@shared/schema";
-import { Plus, Search, Layers, Filter } from "lucide-react";
+import { Plus, Search, Layers, Filter, X } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 
 const newProjectSchema = z.object({
@@ -83,6 +83,8 @@ export default function Projects() {
     killed: projects.filter((p) => p.status === "killed").length,
   };
 
+  const hasFilters = search !== "" || filter !== "all";
+
   return (
     <div className="p-4 sm:p-6 max-w-screen-xl mx-auto space-y-5">
       <div className="flex items-center justify-between gap-3">
@@ -137,8 +139,20 @@ export default function Projects() {
             <Layers className="h-12 w-12 text-muted-foreground/30 mx-auto mb-3" />
             <p className="text-sm font-medium text-muted-foreground">No projects found</p>
             <p className="text-xs text-muted-foreground mt-1">
-              {search ? "Try a different search term" : "Create your first project to get started"}
+              {hasFilters ? "No projects match your filters" : "Create your first project to get started"}
             </p>
+            {hasFilters && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-3 gap-1.5"
+                onClick={() => { setSearch(""); setFilter("all"); }}
+                data-testid="button-clear-project-filters"
+              >
+                <X className="h-3 w-3" />
+                Clear filters
+              </Button>
+            )}
           </CardContent>
         </Card>
       ) : (

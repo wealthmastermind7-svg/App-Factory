@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
+import { ThemeToggle } from "@/components/theme-toggle";
 import NotFound from "@/pages/not-found";
 import Dashboard from "@/pages/dashboard";
 import Projects from "@/pages/projects";
@@ -42,11 +43,12 @@ export default function App() {
           <div className="flex h-screen w-full overflow-hidden">
             <AppSidebar />
             <div className="flex flex-col flex-1 min-w-0">
-              <header className="flex items-center gap-3 px-4 py-3 border-b border-border flex-shrink-0">
+              <header className="flex items-center gap-2 px-3 py-2 border-b border-border flex-shrink-0">
                 <SidebarTrigger data-testid="button-sidebar-toggle" />
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-medium text-muted-foreground truncate">Atlas Control Panel</p>
                 </div>
+                <ThemeToggle />
               </header>
               <main className="flex-1 overflow-y-auto">
                 <Router />
