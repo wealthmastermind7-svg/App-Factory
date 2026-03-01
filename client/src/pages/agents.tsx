@@ -3,13 +3,14 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { AgentLog } from "@shared/schema";
+import type { AgentLog, Project } from "@shared/schema";
 import { AGENTS } from "@shared/schema";
-import { Cpu, Clock, Play, Loader2 } from "lucide-react";
+import { Cpu, Clock, Play, Loader2, Info } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
 import { queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { Link } from "wouter";
 
 const agentDescriptions: Record<string, string> = {
   OrionResearch: "Market research & opportunity discovery",
@@ -146,6 +147,12 @@ export default function Agents() {
     queryKey: ["/api/logs"],
   });
 
+  const { data: projects = [] } = useQuery<Project[]>({
+    queryKey: ["/api/projects"],
+  });
+
+  const hasProjects = projects.length > 0;
+
   const agentStats = AGENTS.map((agent) => {
     const agentLogs = logs.filter((l) => l.agent === agent);
     const lastLog = agentLogs[0];
@@ -160,6 +167,24 @@ export default function Agents() {
         <h1 className="text-xl sm:text-2xl font-bold text-foreground">Agent Layer</h1>
         <p className="text-sm text-muted-foreground mt-0.5">{AGENTS.length} specialized AI agents — powered by Moonshot Kimi</p>
       </div>
+
+      {!hasProjects && !isLoading && (
+        <div className="flex items-start gap-3 p-4 rounded-lg bg-blue-500/10 border border-blue-500/20 text-sm">
+          <Info className="h-4 w-4 text-blue-500 flex-shrink-0 mt-0.5" />
+          <div>
+            <p className="font-medium text-blue-600 dark:text-blue-400 mb-1">No projects yet</p>
+            <p className="text-muted-foreground text-xs leading-relaxed">
+              The Run button triggers an agent on a project that is currently in that agent's phase.
+              Create a project first — OrionResearch will fire automatically when you do.
+            </p>
+            <Link href="/projects">
+              <Button size="sm" variant="outline" className="mt-2 h-7 text-xs gap-1.5">
+                Go to Projects
+              </Button>
+            </Link>
+          </div>
+        </div>
+      )}
 
       {isLoading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

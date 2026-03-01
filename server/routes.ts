@@ -272,7 +272,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       );
 
       if (!targetProject) {
-        return res.status(404).json({ error: `No active project in ${targetPhase ?? "unknown"} phase for ${agentName}` });
+        return res.json({ ok: false, error: `No active project in "${targetPhase ?? "unknown"}" phase. Create a project first and advance it to that phase.` });
       }
 
       res.json({ ok: true, projectId: targetProject.id, projectName: targetProject.name });
