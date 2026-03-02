@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Risk Intelligence Dashboard</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&amp;family=Playfair+Display:ital,wght@0,400;0,700;1,400&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#c5a059", // Gold/Brass accent for luxury
+                        "background-light": "#f6f6f8",
+                        "background-dark": "#0f1115", // Deep charcoal
+                        "surface-dark": "#1a1d23",
+                    },
+                    fontFamily: {
+                        "display": ["Inter", "sans-serif"],
+                        "serif": ["Playfair Display", "serif"],
+                    },
+                    borderRadius: {"DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px"},
+                },
+            },
+        }
+    </script>
+<style>
+        .gold-gradient-text {
+            background: linear-gradient(to bottom right, #f6e0b3, #c5a059);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .luxury-card {
+            background: linear-gradient(145deg, rgba(35,40,50,1) 0%, rgba(20,24,30,1) 100%);
+            border: 1px solid rgba(197, 160, 89, 0.1);
+        }
+        .soft-glow {
+            box-shadow: 0 0 20px rgba(197, 160, 89, 0.05);
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100 overflow-x-hidden">
+<div class="relative flex h-screen w-full flex-col">
+<!-- Top Navigation -->
+<nav class="flex items-center justify-between px-6 pt-12 pb-4 bg-background-dark/80 backdrop-blur-md sticky top-0 z-50">
+<button class="flex items-center justify-center size-10 rounded-full border border-primary/20 bg-surface-dark text-primary">
+<span class="material-symbols-outlined text-[20px]">menu</span>
+</button>
+<div class="text-center">
+<p class="text-[10px] uppercase tracking-[0.3em] text-primary font-bold">Aegis Intelligence</p>
+<h2 class="text-sm font-medium tracking-tight text-slate-400">Executive Dashboard</h2>
+</div>
+<button class="flex items-center justify-center size-10 rounded-full border border-primary/20 bg-surface-dark text-primary">
+<span class="material-symbols-outlined text-[20px]">notifications</span>
+</button>
+</nav>
+<!-- Main Scrollable Content -->
+<main class="flex-1 overflow-y-auto px-6 pb-24">
+<!-- Hero Index Section -->
+<section class="mt-8 text-center">
+<h1 class="font-serif text-3xl italic text-slate-300 mb-2">Regulatory Volatility Index</h1>
+<div class="relative flex justify-center items-center py-8">
+<!-- Decorative background ring -->
+<div class="absolute size-48 rounded-full border border-primary/10 animate-pulse"></div>
+<div class="absolute size-56 rounded-full border border-primary/5"></div>
+<div class="relative z-10 flex flex-col items-center">
+<span class="font-serif text-8xl gold-gradient-text font-bold">74</span>
+<div class="flex items-center gap-1 bg-primary/10 px-3 py-1 rounded-full mt-2 border border-primary/20">
+<span class="material-symbols-outlined text-xs text-primary font-bold">trending_up</span>
+<span class="text-[10px] font-bold text-primary tracking-widest uppercase">+12.4%</span>
+</div>
+</div>
+</div>
+</section>
+<!-- 30-Day Forecast Placeholder -->
+<section class="mt-10">
+<div class="flex items-center justify-between mb-4">
+<h3 class="text-xs uppercase tracking-widest text-slate-500 font-bold">30-Day Risk Forecast</h3>
+<span class="text-[10px] text-primary border-b border-primary/30 pb-0.5 font-medium italic">High Confidence (94%)</span>
+</div>
+<div class="luxury-card rounded-xl p-5 h-32 relative overflow-hidden group">
+<!-- Abstract Line Chart Visualization -->
+<div class="absolute inset-x-0 bottom-0 h-24 px-4 flex items-end justify-between gap-1">
+<div class="w-2 bg-primary/10 rounded-t-sm h-[40%]"></div>
+<div class="w-2 bg-primary/10 rounded-t-sm h-[50%]"></div>
+<div class="w-2 bg-primary/20 rounded-t-sm h-[45%]"></div>
+<div class="w-2 bg-primary/20 rounded-t-sm h-[60%]"></div>
+<div class="w-2 bg-primary/30 rounded-t-sm h-[75%]"></div>
+<div class="w-2 bg-primary/40 rounded-t-sm h-[85%]"></div>
+<div class="w-2 bg-primary/60 rounded-t-sm h-[80%]"></div>
+<div class="w-2 bg-primary rounded-t-sm h-[95%] shadow-[0_0_10px_rgba(197,160,89,0.5)]"></div>
+<div class="w-2 bg-primary/40 rounded-t-sm h-[80%]"></div>
+<div class="w-2 bg-primary/20 rounded-t-sm h-[70%]"></div>
+</div>
+<div class="relative z-10">
+<p class="text-[10px] text-slate-400">PEAK VOLATILITY EXPECTED</p>
+<p class="text-xs font-serif italic text-slate-200">Oct 24 - Nov 02</p>
+</div>
+</div>
+</section>
+<!-- Status Indicators -->
+<section class="mt-10 space-y-4">
+<div class="flex items-center justify-between">
+<h3 class="text-xs uppercase tracking-widest text-slate-500 font-bold">Real-time Policy Inputs</h3>
+</div>
+<div class="grid grid-cols-2 gap-4">
+<div class="luxury-card rounded-xl p-4 flex flex-col gap-3">
+<div class="flex items-center justify-between">
+<span class="material-symbols-outlined text-primary text-xl">policy</span>
+<div class="size-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]"></div>
+</div>
+<div>
+<p class="text-xs font-bold text-slate-100">Gov Policy</p>
+<p class="text-[10px] text-slate-500 uppercase tracking-tighter">Stable Transition</p>
+</div>
+</div>
+<div class="luxury-card rounded-xl p-4 flex flex-col gap-3">
+<div class="flex items-center justify-between">
+<span class="material-symbols-outlined text-primary text-xl">payments</span>
+<div class="size-2 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.5)]"></div>
+</div>
+<div>
+<p class="text-xs font-bold text-slate-100">Trade Shifts</p>
+<p class="text-[10px] text-slate-500 uppercase tracking-tighter">Moderate Fluctuations</p>
+</div>
+</div>
+</div>
+<!-- Policy Impact Card -->
+<div class="luxury-card rounded-xl p-5 mt-4">
+<div class="flex justify-between items-start mb-4">
+<div>
+<p class="text-[10px] uppercase tracking-widest text-primary font-bold">Policy Impact Score</p>
+<h4 class="font-serif text-xl text-slate-100 italic">Financial Services Reform</h4>
+</div>
+<div class="text-right">
+<span class="text-2xl font-serif text-slate-100 italic">8.2</span>
+<p class="text-[9px] text-slate-500">CRITICAL</p>
+</div>
+</div>
+<div class="w-full h-1 bg-slate-800 rounded-full overflow-hidden">
+<div class="h-full bg-primary" style="width: 82%"></div>
+</div>
+<p class="mt-4 text-[11px] leading-relaxed text-slate-400 italic">
+                        New cross-border regulations in the EU are likely to increase compliance friction by 18% for high-frequency trading units.
+                    </p>
+</div>
+</section>
+<!-- Action Area -->
+<section class="mt-8 mb-12">
+<button class="w-full bg-primary text-background-dark py-4 rounded-xl font-bold text-sm tracking-widest uppercase shadow-lg shadow-primary/10 flex items-center justify-center gap-2">
+<span class="material-symbols-outlined text-sm">auto_awesome</span>
+                    Generate AI Advisory
+                </button>
+</section>
+</main>
+<!-- Bottom Navigation Bar -->
+<div class="fixed bottom-0 w-full flex gap-2 border-t border-primary/10 bg-surface-dark/95 backdrop-blur-xl px-4 pb-8 pt-3 z-50">
+<a class="flex flex-1 flex-col items-center justify-center gap-1 text-primary" href="#">
+<div class="flex h-8 items-center justify-center">
+<span class="material-symbols-outlined text-[26px] font-variation-fill">radar</span>
+</div>
+<p class="text-[10px] font-bold uppercase tracking-widest">Radar</p>
+</a>
+<a class="flex flex-1 flex-col items-center justify-center gap-1 text-slate-500" href="#">
+<div class="flex h-8 items-center justify-center">
+<span class="material-symbols-outlined text-[26px]">analytics</span>
+</div>
+<p class="text-[10px] font-bold uppercase tracking-widest">Analysis</p>
+</a>
+<a class="flex flex-1 flex-col items-center justify-center gap-1 text-slate-500" href="#">
+<div class="flex h-8 items-center justify-center">
+<span class="material-symbols-outlined text-[26px]">description</span>
+</div>
+<p class="text-[10px] font-bold uppercase tracking-widest">Reports</p>
+</a>
+<a class="flex flex-1 flex-col items-center justify-center gap-1 text-slate-500" href="#">
+<div class="flex h-8 items-center justify-center">
+<span class="material-symbols-outlined text-[26px]">settings</span>
+</div>
+<p class="text-[10px] font-bold uppercase tracking-widest">Settings</p>
+</a>
+</div>
+</div>
+</body></html>

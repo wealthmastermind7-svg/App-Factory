@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@200;400;500;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#b319e6",
+                        "background-light": "#f7f6f8",
+                        "background-dark": "#1d1121",
+                    },
+                    fontFamily: {
+                        "display": ["Manrope", "sans-serif"]
+                    },
+                    borderRadius: {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                },
+            },
+        }
+    </script>
+<style>
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .glow-ring {
+            filter: drop-shadow(0 0 8px #b319e6);
+        }
+        .cinematic-gradient {
+            background: linear-gradient(to bottom, rgba(29, 17, 33, 0.4) 0%, rgba(29, 17, 33, 0.7) 50%, rgba(29, 17, 33, 0.95) 100%);
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background-light dark:bg-background-dark font-display text-white selection:bg-primary/30">
+<div class="relative min-h-screen w-full flex flex-col overflow-hidden bg-black">
+<!-- Background Cinematic Video Placeholder -->
+<div class="absolute inset-0 z-0">
+<div class="absolute inset-0 cinematic-gradient z-10"></div>
+<div class="w-full h-full bg-cover bg-center scale-110" data-alt="Cinematic slow motion video of a person performing barbell squats" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuCmKjo-mqVsaznRKo2x6CJ9EFDXSieJzgwA-oee25TfKZr7bD5VbsEV1PyW3zsUtsu3-_bcfmprLPGLwn3aP0_xpbjnFEcFGYTa7UxeuZuTHT0djVm4cL4FLTf7ROQdeJZMNvhqzfELt4wJY6BnbnTXS58nvZwoUD73wIriV917rJ018-S7q5q_TlpCCFMCy6yvPz5CssLbuESYwLSP3LSvyb7-CutLu6ogC10ppofT4dBMr4B0tmCB6OQ-dDuJZrFKI5JqHLaruXBr');">
+</div>
+</div>
+<!-- Content Overlay -->
+<div class="relative z-20 flex flex-col min-h-screen px-6 py-12 justify-between">
+<!-- Top App Bar / Header -->
+<div class="flex flex-col items-center gap-2">
+<span class="text-primary text-xs font-extrabold tracking-[0.3em] uppercase opacity-80">Current Exercise</span>
+<h1 class="text-4xl md:text-5xl font-extrabold tracking-tighter text-center uppercase leading-none drop-shadow-2xl">
+                    Barbell <br/> <span class="text-white/60">Squats</span>
+</h1>
+</div>
+<!-- Central Glassmorphic Data and Progress Section -->
+<div class="flex flex-col md:flex-row items-center justify-between gap-8 w-full max-w-2xl mx-auto">
+<!-- Main Card -->
+<div class="glass-panel flex-1 w-full rounded-2xl p-8 shadow-2xl">
+<div class="flex flex-col gap-6">
+<div class="space-y-1">
+<p class="text-white/50 text-sm font-medium tracking-widest uppercase">Progress</p>
+<h2 class="text-5xl font-extrabold tracking-tighter">Set 1 <span class="text-2xl text-white/30 font-light">of 4</span></h2>
+</div>
+<div class="h-px w-full bg-white/10"></div>
+<div class="space-y-1">
+<p class="text-white/50 text-sm font-medium tracking-widest uppercase">Target</p>
+<h2 class="text-5xl font-extrabold tracking-tighter">12 <span class="text-2xl text-white/30 font-light">Reps</span></h2>
+</div>
+</div>
+</div>
+<!-- Circular Progress / Rest Timer -->
+<div class="relative flex items-center justify-center shrink-0">
+<svg class="w-40 h-40 transform -rotate-90">
+<circle class="text-white/10" cx="80" cy="80" fill="transparent" r="70" stroke="currentColor" stroke-width="6"></circle>
+<circle class="text-primary glow-ring" cx="80" cy="80" fill="transparent" r="70" stroke="currentColor" stroke-dasharray="440" stroke-dashoffset="110" stroke-width="6"></circle>
+</svg>
+<div class="absolute inset-0 flex flex-col items-center justify-center">
+<p class="text-[10px] text-white/40 font-bold tracking-[0.2em] uppercase">Rest</p>
+<p class="text-3xl font-extrabold tabular-nums tracking-tight">0:45</p>
+</div>
+</div>
+</div>
+<!-- Interactive Glassmorphic Controls -->
+<div class="flex flex-col gap-4 w-full max-w-md mx-auto">
+<div class="flex gap-3">
+<!-- Pause Button -->
+<button class="glass-panel flex-1 flex items-center justify-center h-16 rounded-xl transition-all active:scale-95 group">
+<span class="material-symbols-outlined text-white/80 group-active:text-white">pause</span>
+<span class="ml-2 font-bold tracking-wide">Pause</span>
+</button>
+<!-- Finish Button -->
+<button class="glass-panel flex-1 flex items-center justify-center h-16 rounded-xl transition-all active:scale-95 group">
+<span class="material-symbols-outlined text-white/80 group-active:text-white">stop</span>
+<span class="ml-2 font-bold tracking-wide text-white/80">Finish</span>
+</button>
+</div>
+<!-- Next Set Button (Primary Action) -->
+<button class="bg-primary hover:bg-primary/90 text-white flex items-center justify-center h-20 rounded-xl transition-all active:scale-95 shadow-[0_10px_30px_rgba(179,25,230,0.3)]">
+<span class="text-xl font-extrabold uppercase tracking-widest">Next Set</span>
+<span class="material-symbols-outlined ml-2 text-2xl">arrow_forward_ios</span>
+</button>
+</div>
+<!-- Visual Accent: Subtle Film Grain Overlay Effect via CSS Gradient -->
+<div class="pointer-events-none absolute inset-0 opacity-20 z-50 mix-blend-overlay" style="background-image: radial-gradient(#ffffff 1px, transparent 0); background-size: 4px 4px;"></div>
+</div>
+</div>
+</body></html>
