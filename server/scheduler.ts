@@ -296,33 +296,30 @@ export function getSchedulerStatus() {
 async function backfillSnackPreviews(): Promise<void> {
   try {
     const allProjects = await storage.getProjects();
-    const toUpdate = allProjects.filter((p) => p.status !== "killed");
+    // Only republish projects that still have the old long URL-parameter format
+    const toUpdate = allProjects.filter(
+      (p) => p.status !== "killed" && p.snackUrl && p.snackUrl.includes("?platform=")
+    );
 
     if (toUpdate.length === 0) {
-      console.log("[Scheduler] Snack backfill: no active projects");
+      console.log("[Scheduler] Snack backfill: all projects already have short snack IDs");
       return;
     }
 
-    console.log(`[Scheduler] Snack backfill: regenerating ${toUpdate.length} premium previews...`);
+    console.log(`[Scheduler] Snack backfill: republishing ${toUpdate.length} projects with old-format URLs...`);
 
     for (const p of toUpdate) {
       try {
         const snackUrl = await publishToSnack(p);
         if (snackUrl) {
           await storage.updateProject(p.id, { snackUrl });
-          await storage.createLog({
-            projectId: p.id,
-            agent: "Scheduler",
-            phase: p.phase,
-            message: `Premium Expo Go preview ready — scan QR code to test instantly`,
-            level: "success",
-            output: snackUrl,
-          });
+          console.log(`[Scheduler] Snack backfill: republished "${p.name}" → ${snackUrl}`);
         }
       } catch (err) {
         console.error(`[Scheduler] Snack backfill error for ${p.name}:`, err);
       }
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      // 1.5s delay between publishes to avoid rate limits
+      await new Promise((resolve) => setTimeout(resolve, 1500));
     }
 
     console.log("[Scheduler] Snack backfill complete");

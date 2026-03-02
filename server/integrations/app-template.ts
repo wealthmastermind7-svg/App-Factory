@@ -25,7 +25,7 @@ interface Theme {
 
 interface ItemData {
   id: string;
-  icon: string;
+  iconName: string;
   label: string;
   value: string;
   detail: string;
@@ -33,7 +33,7 @@ interface ItemData {
 }
 
 interface ExploreItem {
-  icon: string;
+  iconName: string;
   title: string;
   sub: string;
   pct: number;
@@ -43,13 +43,14 @@ interface CategoryContent {
   heroNum: string;
   heroLabel: string;
   heroSub: string;
-  heroIcon: string;
+  heroIconName: string;
   itemsLabel: string;
   items: ItemData[];
   exploreTitle: string;
   exploreItems: ExploreItem[];
   stats: Array<{ label: string; value: string }>;
   tabs: [string, string, string];
+  tabIcons: [string, string, string];
 }
 
 const THEMES: Record<string, Theme> = {
@@ -105,155 +106,162 @@ const THEMES: Record<string, Theme> = {
 
 const CONTENT: Record<string, CategoryContent> = {
   finance: {
-    heroNum: "$12,480", heroLabel: "Total Balance", heroSub: "↑ $1,240 this month", heroIcon: "💳",
+    heroNum: "$12,480", heroLabel: "Total Balance", heroSub: "↑ $1,240 this month", heroIconName: "wallet",
     itemsLabel: "Recent Transactions",
     items: [
-      { id: "a", icon: "🛒", label: "Grocery Shopping", value: "-$84.50", detail: "Today", positive: false },
-      { id: "b", icon: "☕", label: "Morning Coffee", value: "-$5.20", detail: "Today", positive: false },
-      { id: "c", icon: "💰", label: "Salary Deposit", value: "+$3,200", detail: "Yesterday", positive: true },
-      { id: "d", icon: "🏠", label: "Rent Payment", value: "-$1,500", detail: "Mar 1", positive: false },
-      { id: "e", icon: "📱", label: "Subscriptions", value: "-$29.99", detail: "Mar 1", positive: false },
+      { id: "a", iconName: "cart-outline", label: "Grocery Shopping", value: "-$84.50", detail: "Today", positive: false },
+      { id: "b", iconName: "cafe-outline", label: "Morning Coffee", value: "-$5.20", detail: "Today", positive: false },
+      { id: "c", iconName: "cash-outline", label: "Salary Deposit", value: "+$3,200", detail: "Yesterday", positive: true },
+      { id: "d", iconName: "home-outline", label: "Rent Payment", value: "-$1,500", detail: "Mar 1", positive: false },
+      { id: "e", iconName: "phone-portrait-outline", label: "Subscriptions", value: "-$29.99", detail: "Mar 1", positive: false },
     ],
     exploreTitle: "Budget Breakdown",
     exploreItems: [
-      { icon: "🏠", title: "Housing", sub: "$1,500 / $1,500", pct: 100 },
-      { icon: "🍔", title: "Food & Dining", sub: "$340 / $500", pct: 68 },
-      { icon: "🚗", title: "Transport", sub: "$120 / $200", pct: 60 },
-      { icon: "🎭", title: "Entertainment", sub: "$65 / $150", pct: 43 },
-      { icon: "❤️", title: "Health", sub: "$48 / $100", pct: 48 },
+      { iconName: "home-outline", title: "Housing", sub: "$1,500 / $1,500", pct: 100 },
+      { iconName: "restaurant-outline", title: "Food & Dining", sub: "$340 / $500", pct: 68 },
+      { iconName: "car-outline", title: "Transport", sub: "$120 / $200", pct: 60 },
+      { iconName: "film-outline", title: "Entertainment", sub: "$65 / $150", pct: 43 },
+      { iconName: "heart-outline", title: "Health", sub: "$48 / $100", pct: 48 },
     ],
     stats: [{ label: "Saved This Year", value: "$4,200" }, { label: "Active Goals", value: "3" }, { label: "Net Worth", value: "$28.4k" }],
     tabs: ["Wallet", "Budget", "Profile"],
+    tabIcons: ["wallet-outline", "pie-chart-outline", "person-outline"],
   },
   health: {
-    heroNum: "12", heroLabel: "Day Streak", heroSub: "5 of 5 habits done today", heroIcon: "🔥",
+    heroNum: "12", heroLabel: "Day Streak", heroSub: "5 of 5 habits done today", heroIconName: "flame",
     itemsLabel: "Today's Habits",
     items: [
-      { id: "a", icon: "🚶", label: "Morning Walk", value: "30 min", detail: "Goal: 30 min" },
-      { id: "b", icon: "💧", label: "Drink Water", value: "8 glasses", detail: "Goal: 8 glasses" },
-      { id: "c", icon: "🧘", label: "Meditation", value: "10 min", detail: "Goal: 10 min" },
-      { id: "d", icon: "📖", label: "Evening Reading", value: "20 min", detail: "Goal: 20 min" },
-      { id: "e", icon: "😴", label: "Sleep 7+ hrs", value: "8h 12m", detail: "Goal: 7 hours" },
+      { id: "a", iconName: "walk-outline", label: "Morning Walk", value: "30 min", detail: "Goal: 30 min" },
+      { id: "b", iconName: "water-outline", label: "Drink Water", value: "8 glasses", detail: "Goal: 8 glasses" },
+      { id: "c", iconName: "body-outline", label: "Meditation", value: "10 min", detail: "Goal: 10 min" },
+      { id: "d", iconName: "book-outline", label: "Evening Reading", value: "20 min", detail: "Goal: 20 min" },
+      { id: "e", iconName: "moon-outline", label: "Sleep 7+ hrs", value: "8h 12m", detail: "Goal: 7 hours" },
     ],
     exploreTitle: "Weekly Overview",
     exploreItems: [
-      { icon: "😴", title: "Sleep Quality", sub: "8.2 hrs average", pct: 82 },
-      { icon: "🏃", title: "Activity", sub: "6,240 steps avg", pct: 62 },
-      { icon: "🥗", title: "Nutrition", sub: "1,840 kcal avg", pct: 78 },
-      { icon: "🧘", title: "Mindfulness", sub: "12 min average", pct: 60 },
-      { icon: "💧", title: "Hydration", sub: "6.4 glasses avg", pct: 80 },
+      { iconName: "moon-outline", title: "Sleep Quality", sub: "8.2 hrs average", pct: 82 },
+      { iconName: "fitness-outline", title: "Activity", sub: "6,240 steps avg", pct: 62 },
+      { iconName: "nutrition-outline", title: "Nutrition", sub: "1,840 kcal avg", pct: 78 },
+      { iconName: "body-outline", title: "Mindfulness", sub: "12 min average", pct: 60 },
+      { iconName: "water-outline", title: "Hydration", sub: "6.4 glasses avg", pct: 80 },
     ],
     stats: [{ label: "Current Streak", value: "12 days" }, { label: "Best Streak", value: "31 days" }, { label: "Habits Done", value: "284" }],
     tabs: ["Today", "Progress", "Profile"],
+    tabIcons: ["today-outline", "stats-chart-outline", "person-outline"],
   },
   productivity: {
-    heroNum: "7", heroLabel: "Done Today", heroSub: "3 tasks remaining", heroIcon: "⚡",
+    heroNum: "7", heroLabel: "Done Today", heroSub: "3 tasks remaining", heroIconName: "flash",
     itemsLabel: "Today's Tasks",
     items: [
-      { id: "a", icon: "📋", label: "Review project specs", value: "High", detail: "Due today" },
-      { id: "b", icon: "✉️", label: "Reply to team emails", value: "Medium", detail: "Due today" },
-      { id: "c", icon: "🎯", label: "Finalize Q1 goals", value: "High", detail: "Due today" },
-      { id: "d", icon: "📊", label: "Weekly report draft", value: "Low", detail: "Due Friday" },
-      { id: "e", icon: "📞", label: "Client check-in call", value: "High", detail: "Due Friday" },
+      { id: "a", iconName: "document-text-outline", label: "Review project specs", value: "High", detail: "Due today" },
+      { id: "b", iconName: "mail-outline", label: "Reply to team emails", value: "Medium", detail: "Due today" },
+      { id: "c", iconName: "flag-outline", label: "Finalize Q1 goals", value: "High", detail: "Due today" },
+      { id: "d", iconName: "bar-chart-outline", label: "Weekly report draft", value: "Low", detail: "Due Friday" },
+      { id: "e", iconName: "call-outline", label: "Client check-in call", value: "High", detail: "Due Friday" },
     ],
     exploreTitle: "Projects",
     exploreItems: [
-      { icon: "🚀", title: "Product Launch", sub: "8 of 12 tasks done", pct: 67 },
-      { icon: "📱", title: "App Redesign", sub: "4 of 10 tasks done", pct: 40 },
-      { icon: "📈", title: "Q1 Marketing", sub: "14 of 15 tasks done", pct: 93 },
-      { icon: "🤝", title: "Partner Outreach", sub: "2 of 8 tasks done", pct: 25 },
-      { icon: "📚", title: "Documentation", sub: "6 of 6 done", pct: 100 },
+      { iconName: "rocket-outline", title: "Product Launch", sub: "8 of 12 tasks done", pct: 67 },
+      { iconName: "phone-portrait-outline", title: "App Redesign", sub: "4 of 10 tasks done", pct: 40 },
+      { iconName: "trending-up-outline", title: "Q1 Marketing", sub: "14 of 15 tasks done", pct: 93 },
+      { iconName: "people-outline", title: "Partner Outreach", sub: "2 of 8 tasks done", pct: 25 },
+      { iconName: "reader-outline", title: "Documentation", sub: "6 of 6 done", pct: 100 },
     ],
     stats: [{ label: "Tasks Done", value: "142" }, { label: "Focus Hours", value: "38h" }, { label: "Streak", value: "9 days" }],
     tabs: ["Tasks", "Projects", "Profile"],
+    tabIcons: ["checkmark-circle-outline", "briefcase-outline", "person-outline"],
   },
   education: {
-    heroNum: "68%", heroLabel: "Course Progress", heroSub: "3 lessons to go", heroIcon: "🎓",
+    heroNum: "68%", heroLabel: "Course Progress", heroSub: "3 lessons to go", heroIconName: "school",
     itemsLabel: "Active Courses",
     items: [
-      { id: "a", icon: "🐍", label: "Python Fundamentals", value: "Lesson 8", detail: "12 left" },
-      { id: "b", icon: "🎨", label: "UI/UX Design", value: "Lesson 4", detail: "20 left" },
-      { id: "c", icon: "📊", label: "Data Analysis", value: "Lesson 12", detail: "8 left" },
-      { id: "d", icon: "🌐", label: "Web Development", value: "Lesson 2", detail: "28 left" },
-      { id: "e", icon: "🤖", label: "Machine Learning", value: "Starting", detail: "30 left" },
+      { id: "a", iconName: "code-slash-outline", label: "Python Fundamentals", value: "Lesson 8", detail: "12 left" },
+      { id: "b", iconName: "color-palette-outline", label: "UI/UX Design", value: "Lesson 4", detail: "20 left" },
+      { id: "c", iconName: "stats-chart-outline", label: "Data Analysis", value: "Lesson 12", detail: "8 left" },
+      { id: "d", iconName: "globe-outline", label: "Web Development", value: "Lesson 2", detail: "28 left" },
+      { id: "e", iconName: "hardware-chip-outline", label: "Machine Learning", value: "Starting", detail: "30 left" },
     ],
     exploreTitle: "Browse Topics",
     exploreItems: [
-      { icon: "💻", title: "Programming", sub: "240+ lessons", pct: 100 },
-      { icon: "🎨", title: "Design", sub: "180+ lessons", pct: 75 },
-      { icon: "📈", title: "Business", sub: "120+ lessons", pct: 50 },
-      { icon: "🔬", title: "Science", sub: "90+ lessons", pct: 38 },
-      { icon: "🌍", title: "Languages", sub: "60+ lessons", pct: 25 },
+      { iconName: "code-slash-outline", title: "Programming", sub: "240+ lessons", pct: 100 },
+      { iconName: "color-palette-outline", title: "Design", sub: "180+ lessons", pct: 75 },
+      { iconName: "briefcase-outline", title: "Business", sub: "120+ lessons", pct: 50 },
+      { iconName: "flask-outline", title: "Science", sub: "90+ lessons", pct: 38 },
+      { iconName: "language-outline", title: "Languages", sub: "60+ lessons", pct: 25 },
     ],
     stats: [{ label: "Lessons Done", value: "84" }, { label: "Streak", value: "21 days" }, { label: "Certificates", value: "2" }],
     tabs: ["Learn", "Explore", "Profile"],
+    tabIcons: ["book-outline", "search-outline", "person-outline"],
   },
   travel: {
-    heroNum: "12", heroLabel: "Countries", heroSub: "Next: Bali, Indonesia", heroIcon: "✈️",
+    heroNum: "12", heroLabel: "Countries", heroSub: "Next: Bali, Indonesia", heroIconName: "airplane",
     itemsLabel: "Travel Log",
     items: [
-      { id: "a", icon: "🗼", label: "Paris, France", value: "2023", detail: "7 days" },
-      { id: "b", icon: "🗽", label: "New York, USA", value: "2023", detail: "5 days" },
-      { id: "c", icon: "⛩️", label: "Tokyo, Japan", value: "2022", detail: "10 days" },
-      { id: "d", icon: "🏛️", label: "Rome, Italy", value: "2022", detail: "6 days" },
-      { id: "e", icon: "🏖️", label: "Bali, Indonesia", value: "Upcoming", detail: "Apr 2026" },
+      { id: "a", iconName: "location-outline", label: "Paris, France", value: "2023", detail: "7 days" },
+      { id: "b", iconName: "location-outline", label: "New York, USA", value: "2023", detail: "5 days" },
+      { id: "c", iconName: "location-outline", label: "Tokyo, Japan", value: "2022", detail: "10 days" },
+      { id: "d", iconName: "location-outline", label: "Rome, Italy", value: "2022", detail: "6 days" },
+      { id: "e", iconName: "airplane-outline", label: "Bali, Indonesia", value: "Upcoming", detail: "Apr 2026" },
     ],
     exploreTitle: "Top Destinations",
     exploreItems: [
-      { icon: "🏔️", title: "Swiss Alps", sub: "Adventure · 12 days", pct: 92 },
-      { icon: "🏝️", title: "Maldives", sub: "Beach · 7 days", pct: 88 },
-      { icon: "🏙️", title: "Singapore", sub: "City · 5 days", pct: 85 },
-      { icon: "🌸", title: "Kyoto", sub: "Culture · 8 days", pct: 90 },
-      { icon: "🦁", title: "Serengeti", sub: "Safari · 9 days", pct: 78 },
+      { iconName: "snow-outline", title: "Swiss Alps", sub: "Adventure · 12 days", pct: 92 },
+      { iconName: "sunny-outline", title: "Maldives", sub: "Beach · 7 days", pct: 88 },
+      { iconName: "business-outline", title: "Singapore", sub: "City · 5 days", pct: 85 },
+      { iconName: "flower-outline", title: "Kyoto", sub: "Culture · 8 days", pct: 90 },
+      { iconName: "paw-outline", title: "Serengeti", sub: "Safari · 9 days", pct: 78 },
     ],
     stats: [{ label: "Countries", value: "12" }, { label: "Miles Flown", value: "48.2k" }, { label: "Trips Taken", value: "24" }],
     tabs: ["Trips", "Explore", "Profile"],
+    tabIcons: ["airplane-outline", "compass-outline", "person-outline"],
   },
   social: {
-    heroNum: "2.4k", heroLabel: "Followers", heroSub: "+128 this week", heroIcon: "🌟",
+    heroNum: "2.4k", heroLabel: "Followers", heroSub: "+128 this week", heroIconName: "star",
     itemsLabel: "Recent Activity",
     items: [
-      { id: "a", icon: "❤️", label: "Sarah liked your post", value: "2m ago", detail: "Photo" },
-      { id: "b", icon: "💬", label: "Marco commented", value: "15m ago", detail: '"Love this!"' },
-      { id: "c", icon: "👥", label: "Alex started following", value: "1h ago", detail: "New follower" },
-      { id: "d", icon: "🔁", label: "Your post was shared", value: "3h ago", detail: "12 shares" },
-      { id: "e", icon: "📸", label: "New story mention", value: "5h ago", detail: "Tap to view" },
+      { id: "a", iconName: "heart-outline", label: "Sarah liked your post", value: "2m ago", detail: "Photo" },
+      { id: "b", iconName: "chatbubble-outline", label: "Marco commented", value: "15m ago", detail: '"Love this!"' },
+      { id: "c", iconName: "person-add-outline", label: "Alex started following", value: "1h ago", detail: "New follower" },
+      { id: "d", iconName: "repeat-outline", label: "Your post was shared", value: "3h ago", detail: "12 shares" },
+      { id: "e", iconName: "camera-outline", label: "New story mention", value: "5h ago", detail: "Tap to view" },
     ],
     exploreTitle: "Trending",
     exploreItems: [
-      { icon: "🏋️", title: "Fitness & Health", sub: "12.4k posts today", pct: 95 },
-      { icon: "🍕", title: "Food & Recipes", sub: "8.2k posts today", pct: 78 },
-      { icon: "✈️", title: "Travel", sub: "6.8k posts today", pct: 65 },
-      { icon: "🎵", title: "Music", sub: "5.1k posts today", pct: 49 },
-      { icon: "🎮", title: "Gaming", sub: "4.4k posts today", pct: 42 },
+      { iconName: "fitness-outline", title: "Fitness & Health", sub: "12.4k posts today", pct: 95 },
+      { iconName: "restaurant-outline", title: "Food & Recipes", sub: "8.2k posts today", pct: 78 },
+      { iconName: "airplane-outline", title: "Travel", sub: "6.8k posts today", pct: 65 },
+      { iconName: "musical-notes-outline", title: "Music", sub: "5.1k posts today", pct: 49 },
+      { iconName: "game-controller-outline", title: "Gaming", sub: "4.4k posts today", pct: 42 },
     ],
     stats: [{ label: "Followers", value: "2,400" }, { label: "Posts", value: "84" }, { label: "Likes", value: "12.1k" }],
     tabs: ["Feed", "Discover", "Profile"],
+    tabIcons: ["home-outline", "search-outline", "person-outline"],
   },
 };
 
 function getContent(cat: string, name: string, desc: string | null): CategoryContent {
   if (CONTENT[cat]) return CONTENT[cat];
   return {
-    heroNum: "100%", heroLabel: name.slice(0, 20), heroSub: (desc ?? "").slice(0, 50), heroIcon: "✨",
+    heroNum: "100%", heroLabel: name.slice(0, 20), heroSub: (desc ?? "").slice(0, 50), heroIconName: "apps",
     itemsLabel: "Features",
     items: [
-      { id: "a", icon: "⚡", label: "Quick Actions", value: "Ready", detail: "Tap to begin" },
-      { id: "b", icon: "📊", label: "Dashboard", value: "Active", detail: "View stats" },
-      { id: "c", icon: "🔔", label: "Notifications", value: "3 new", detail: "View all" },
-      { id: "d", icon: "⚙️", label: "Settings", value: "Done", detail: "Configured" },
-      { id: "e", icon: "💡", label: "Tips", value: "5 new", detail: "Learn more" },
+      { id: "a", iconName: "flash-outline", label: "Quick Actions", value: "Ready", detail: "Tap to begin" },
+      { id: "b", iconName: "stats-chart-outline", label: "Dashboard", value: "Active", detail: "View stats" },
+      { id: "c", iconName: "notifications-outline", label: "Notifications", value: "3 new", detail: "View all" },
+      { id: "d", iconName: "settings-outline", label: "Settings", value: "Done", detail: "Configured" },
+      { id: "e", iconName: "bulb-outline", label: "Tips", value: "5 new", detail: "Learn more" },
     ],
     exploreTitle: "Features",
     exploreItems: [
-      { icon: "🚀", title: "Get Started", sub: "Complete your setup", pct: 80 },
-      { icon: "📈", title: "Analytics", sub: "Track your progress", pct: 60 },
-      { icon: "🎯", title: "Goals", sub: "Set and achieve goals", pct: 40 },
-      { icon: "🔗", title: "Integrations", sub: "Connect your apps", pct: 30 },
-      { icon: "💬", title: "Community", sub: "Join discussions", pct: 20 },
+      { iconName: "rocket-outline", title: "Get Started", sub: "Complete your setup", pct: 80 },
+      { iconName: "trending-up-outline", title: "Analytics", sub: "Track your progress", pct: 60 },
+      { iconName: "flag-outline", title: "Goals", sub: "Set and achieve goals", pct: 40 },
+      { iconName: "link-outline", title: "Integrations", sub: "Connect your apps", pct: 30 },
+      { iconName: "chatbubbles-outline", title: "Community", sub: "Join discussions", pct: 20 },
     ],
     stats: [{ label: "Days Active", value: "28" }, { label: "Actions", value: "142" }, { label: "Goals", value: "6" }],
     tabs: ["Home", "Explore", "Profile"],
+    tabIcons: ["home-outline", "search-outline", "person-outline"],
   };
 }
 
@@ -274,12 +282,11 @@ export function generatePremiumAppCode(project: AppProject): string {
 
   return `import { useState } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity,
+  View, Text, TouchableOpacity,
   ScrollView, SafeAreaView, Dimensions,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-
-var W = Dimensions.get('window').width;
+import { Ionicons } from '@expo/vector-icons';
 
 var T = {
   bg: '${t.bg}',
@@ -305,10 +312,10 @@ function HomeScreen(props) {
     <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
       <View style={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 4 }}>
         <Text style={{ fontSize: 12, color: T.sub, letterSpacing: 2, textTransform: 'uppercase', fontWeight: '600' }}>
-          ${'${c.heroLabel}'.toUpperCase()}
+          ${c.heroLabel.toUpperCase()}
         </Text>
-        <View style={{ flexDirection: 'row', alignItems: 'flex-end', marginTop: 6 }}>
-          <Text style={{ fontSize: 16, marginRight: 8 }}>${c.heroIcon}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6, gap: 12 }}>
+          <Ionicons name="${c.heroIconName}" size={36} color={T.acc} />
           <Text style={{ fontSize: 72, fontWeight: '800', color: T.txt, letterSpacing: -3, lineHeight: 80 }}>
             ${c.heroNum}
           </Text>
@@ -349,7 +356,7 @@ function HomeScreen(props) {
               }}
             >
               <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: T.surfH, justifyContent: 'center', alignItems: 'center', marginRight: 14 }}>
-                <Text style={{ fontSize: 22 }}>{item.icon}</Text>
+                <Ionicons name={item.iconName} size={22} color={T.acc} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 15, fontWeight: '600', color: T.txt }}>{item.label}</Text>
@@ -385,7 +392,7 @@ function ExploreScreen() {
             <View key={i} style={{ backgroundColor: T.surf, borderRadius: 20, padding: 20, marginBottom: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.04)' }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14 }}>
                 <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: T.surfH, justifyContent: 'center', alignItems: 'center', marginRight: 14 }}>
-                  <Text style={{ fontSize: 22 }}>{item.icon}</Text>
+                  <Ionicons name={item.iconName} size={22} color={T.acc} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 16, fontWeight: '700', color: T.txt }}>{item.title}</Text>
@@ -414,7 +421,7 @@ function ProfileScreen() {
             backgroundColor: T.accS, borderWidth: 2, borderColor: T.acc,
             justifyContent: 'center', alignItems: 'center', marginBottom: 16,
           }}>
-            <Text style={{ fontSize: 40 }}>👤</Text>
+            <Ionicons name="person-circle" size={64} color={T.acc} />
           </View>
           <Text style={{ fontSize: 26, fontWeight: '800', color: T.txt, letterSpacing: -0.5 }}>Atlas User</Text>
           <Text style={{ fontSize: 13, color: T.mut, marginTop: 4 }}>Member since 2025</Text>
@@ -444,11 +451,11 @@ function ProfileScreen() {
         </View>
 
         {[
-          { icon: '🔔', label: 'Notifications', sub: '3 new alerts' },
-          { icon: '🔐', label: 'Privacy & Security', sub: 'All secure' },
-          { icon: '🌙', label: 'Appearance', sub: 'Dark mode on' },
-          { icon: '💬', label: 'Help & Support', sub: 'Get assistance' },
-          { icon: '⭐', label: 'Rate the App', sub: 'Share your feedback' },
+          { iconName: 'notifications-outline', label: 'Notifications', sub: '3 new alerts' },
+          { iconName: 'shield-checkmark-outline', label: 'Privacy & Security', sub: 'All secure' },
+          { iconName: 'moon-outline', label: 'Appearance', sub: 'Dark mode on' },
+          { iconName: 'chatbubble-outline', label: 'Help & Support', sub: 'Get assistance' },
+          { iconName: 'star-outline', label: 'Rate the App', sub: 'Share your feedback' },
         ].map(function(m, i) {
           return (
             <TouchableOpacity key={i} style={{
@@ -457,13 +464,13 @@ function ProfileScreen() {
               borderWidth: 1, borderColor: 'rgba(255,255,255,0.04)',
             }}>
               <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: T.surfH, justifyContent: 'center', alignItems: 'center', marginRight: 14 }}>
-                <Text style={{ fontSize: 18 }}>{m.icon}</Text>
+                <Ionicons name={m.iconName} size={20} color={T.acc} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 15, fontWeight: '600', color: T.txt }}>{m.label}</Text>
                 <Text style={{ fontSize: 12, color: T.mut, marginTop: 1 }}>{m.sub}</Text>
               </View>
-              <Text style={{ color: T.mut, fontSize: 20, fontWeight: '300' }}>›</Text>
+              <Ionicons name="chevron-forward" size={16} color={T.mut} />
             </TouchableOpacity>
           );
         })}
@@ -474,9 +481,9 @@ function ProfileScreen() {
 
 export default function App() {
   var tabs = [
-    { id: 'home', label: '${c.tabs[0]}', icon: '⊹' },
-    { id: 'explore', label: '${c.tabs[1]}', icon: '◈' },
-    { id: 'profile', label: '${c.tabs[2]}', icon: '◎' },
+    { id: 'home', label: '${c.tabs[0]}', icon: '${c.tabIcons[0]}', iconActive: '${c.tabIcons[0].replace("-outline", "")}' },
+    { id: 'explore', label: '${c.tabs[1]}', icon: '${c.tabIcons[1]}', iconActive: '${c.tabIcons[1].replace("-outline", "")}' },
+    { id: 'profile', label: '${c.tabs[2]}', icon: '${c.tabIcons[2]}', iconActive: '${c.tabIcons[2].replace("-outline", "")}' },
   ];
   var _tab = useState('home');
   var tab = _tab[0];
@@ -535,7 +542,7 @@ export default function App() {
                 backgroundColor: active ? T.accS : 'transparent',
                 justifyContent: 'center', alignItems: 'center', marginBottom: 2,
               }}>
-                <Text style={{ fontSize: 18, color: active ? T.acc : T.mut }}>{t2.icon}</Text>
+                <Ionicons name={active ? t2.iconActive : t2.icon} size={22} color={active ? T.acc : T.mut} />
               </View>
               <Text style={{ fontSize: 11, fontWeight: active ? '700' : '500', color: active ? T.acc : T.mut }}>
                 {t2.label}

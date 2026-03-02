@@ -102,23 +102,24 @@ Description: ${(project.description ?? "").slice(0, 200)}
 Design: Use ${themeGuide}
 
 STRICT REQUIREMENTS:
-1. IMPORTS — only these, nothing else:
+1. IMPORTS — exactly these, nothing else:
    import { useState } from 'react';
-   import { View, Text, TouchableOpacity, ScrollView, SafeAreaView, Dimensions } from 'react-native';
+   import { View, Text, TouchableOpacity, ScrollView, SafeAreaView } from 'react-native';
    import { StatusBar } from 'expo-status-bar';
+   import { Ionicons } from '@expo/vector-icons';
 
 2. THREE TABS via bottom tab bar:
-   Tab 1 (Home): Giant hero number/metric (fontSize 72, fontWeight '800', letterSpacing -3) with uppercase category label above and positive sub-label below. Then TWO action buttons side-by-side. Then a labelled list of 5 interactive items — each item has icon in rounded square, title, detail text, and a value on the right. Tapping an item toggles a highlighted state (uses useState).
-   Tab 2 (Explore): 40px bold section title, subtitle, list of 5 cards each with icon in square, title, subtitle, percentage number, and filled progress bar (use inline View width percentage string).
-   Tab 3 (Profile): Centered avatar (large rounded View with emoji), 26px user name, "PRO MEMBER" pill badge, row of 3 stat cards (value + label), then 5 menu rows with icon square, title, sub-label, right arrow.
+   Tab 1 (Home): Giant hero number/metric (fontSize 72, fontWeight '800', letterSpacing -3) with uppercase category label above and a <Ionicons> icon beside it (size 36, accent color). Then TWO action buttons side-by-side. Then a labelled list of 5 interactive items — each item has a rounded square with <Ionicons name={item.iconName} size={22} color={T.acc} />, title, detail text, and a value on the right. Tapping toggles highlight (uses useState). Use iconName strings like "wallet-outline", "cart-outline", "home-outline", "fitness-outline" — relevant to the app category.
+   Tab 2 (Explore): 40px bold section title, subtitle, list of 5 cards each with <Ionicons> in square, title, subtitle, percentage number, and filled progress bar (inline View with width percentage string).
+   Tab 3 (Profile): Centered <Ionicons name="person-circle" size={72} color={T.acc} /> avatar (no emoji), 26px user name, "PRO MEMBER" pill badge, row of 3 stat cards (value + label), then 5 menu rows with <Ionicons> icon square, title, sub-label, and <Ionicons name="chevron-forward" size={16} color={T.mut} /> right arrow.
 
 3. HEADER BAR: App name in 22px bold on left, "PRO" pill badge in accent on right. Thin bottom border.
 
 4. DESIGN: Theme colors in a var T object. Cards with borderRadius 18-20, border rgba(255,255,255,0.04). Surface colors slightly lighter than background.
 
-5. CODE STYLE: Use var T = {...} for theme. Use regular var for data arrays. Use function components. No TypeScript. No const/let — use var for all data, useState hooks are fine with destructuring. Use function() for event handlers. No external libraries.
+5. CODE STYLE: Use var T = {...} for theme. Use regular var for data arrays (with iconName string fields, not emoji). Use function components. No TypeScript. No const/let — use var for all data. Use function() for event handlers. Only @expo/vector-icons for icons — no other external libraries.
 
-6. BOTTOM TAB BAR: Each tab has icon (unicode symbol like ⊹ ◈ ◎) and label text. Active tab shows icon on accent-tinted rounded background. Icons and labels change color based on active state.
+6. BOTTOM TAB BAR: Each tab has a <Ionicons> icon and label text below. Use outline variant (e.g. "home-outline") for inactive tabs and filled variant (e.g. "home") for active. Active tab icon sits on an accent-tinted rounded background with accent color text. Choose icon names appropriate to the tab content (Home → "home-outline"/"home", Explore → "search-outline"/"search", Profile → "person-outline"/"person").
 
 Output ONLY the complete App.tsx source code starting with "import { useState }".`;
 

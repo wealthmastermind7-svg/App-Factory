@@ -84,6 +84,37 @@ function LogEntry({ log }: { log: AgentLog }) {
   );
 }
 
+function SnackEmbedPreview({ embedUrl, snackUrl, projectName }: { embedUrl: string; snackUrl: string; projectName: string }) {
+  const [loading, setLoading] = useState(true);
+  return (
+    <div className="space-y-2">
+      <div className="relative overflow-hidden rounded-2xl bg-muted/30" style={{ height: 560 }} data-testid="phone-mockup-container">
+        {loading && (
+          <div className="absolute inset-0 flex items-center justify-center bg-muted/40 z-10">
+            <Loader2 className="h-6 w-6 animate-spin text-primary" />
+          </div>
+        )}
+        <iframe
+          src={embedUrl}
+          style={{ width: "100%", height: "100%", border: "none" }}
+          title={`${projectName} preview`}
+          allow="accelerometer; camera; encrypted-media; geolocation; gyroscope; microphone"
+          onLoad={() => setLoading(false)}
+          data-testid="iframe-app-preview"
+        />
+      </div>
+      <div className="flex gap-2">
+        <a href={snackUrl} target="_blank" rel="noopener noreferrer" className="flex-1" data-testid="link-open-snack">
+          <Button size="sm" variant="outline" className="gap-1.5 w-full text-xs">
+            <ExternalLink className="h-3 w-3" />
+            Open Full Expo Snack
+          </Button>
+        </a>
+      </div>
+    </div>
+  );
+}
+
 export default function ProjectDetail() {
   const { slug } = useParams<{ slug: string }>();
   const [, navigate] = useLocation();
@@ -512,72 +543,48 @@ export default function ProjectDetail() {
         </Card>
 
         <div className="space-y-4 lg:col-span-2">
-          {project.snackUrl && (
-            <Card data-testid="card-expo-preview">
-              <CardHeader className="px-4 pt-4 pb-2">
-                <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <MonitorSmartphone className="h-4 w-4 text-primary" />
-                  Live App Preview
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="px-4 pb-4 pt-0">
-                <div className="flex flex-col sm:flex-row gap-4 items-center sm:items-start">
-                  <div className="relative flex-shrink-0" data-testid="phone-mockup-container">
-                    <div
-                      className="relative bg-gray-950 rounded-[2.5rem] shadow-2xl border-[3px] border-gray-700"
-                      style={{ width: 200, height: 400 }}
-                    >
-                      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-16 h-4 bg-gray-950 rounded-b-xl z-10" />
-                      <div className="absolute inset-[3px] rounded-[2.2rem] overflow-hidden bg-black">
-                        <iframe
-                          src={project.snackUrl.replace('platform=ios', 'platform=web') + `&iframeId=atlas-${project.id}&preview=true`}
-                          className="w-full h-full border-0"
-                          title={`${project.name} preview`}
-                          allow="accelerometer; camera; encrypted-media; geolocation; gyroscope; microphone"
-                          data-testid="iframe-app-preview"
-                        />
-                      </div>
-                      <div className="absolute bottom-2 left-1/2 -translate-x-1/2 w-16 h-1 bg-gray-600 rounded-full" />
-                    </div>
-                  </div>
-                  <div className="flex flex-col gap-3 flex-1 min-w-0">
-                    <div>
-                      <p className="text-sm font-medium text-foreground mb-1">{project.name}</p>
-                      <p className="text-xs text-muted-foreground leading-relaxed">
-                        Live app preview running in the browser via Expo Snack web renderer.
-                        Tap and interact with the app directly.
-                      </p>
-                    </div>
-                    <div className="flex flex-col gap-2">
-                      <a href={project.snackUrl} target="_blank" rel="noopener noreferrer" className="w-full" data-testid="link-open-snack">
-                        <Button size="sm" variant="outline" className="gap-1.5 w-full text-xs">
+          {project.snackUrl && (() => {
+            const isShortUrl = !project.snackUrl.includes('?platform=');
+            const snackId = isShortUrl ? new URL(project.snackUrl).pathname.slice(1) : null;
+            const embedUrl = snackId
+              ? `https://snack.expo.dev/embedded?iframeId=atlas-${project.id}&snack=${snackId}&platform=web`
+              : null;
+            return (
+              <Card data-testid="card-expo-preview">
+                <CardHeader className="px-4 pt-4 pb-2">
+                  <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                    <MonitorSmartphone className="h-4 w-4 text-primary" />
+                    Live App Preview
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="px-4 pb-4 pt-0 space-y-3">
+                  {embedUrl ? (
+                    <SnackEmbedPreview
+                      embedUrl={embedUrl}
+                      snackUrl={project.snackUrl}
+                      projectName={project.name}
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center gap-3 py-6 text-center">
+                      <MonitorSmartphone className="h-8 w-8 text-muted-foreground/50" />
+                      <p className="text-sm text-muted-foreground">Preview not available for this project</p>
+                      <a href={project.snackUrl} target="_blank" rel="noopener noreferrer" data-testid="link-open-snack">
+                        <Button size="sm" variant="outline" className="gap-1.5 text-xs">
                           <ExternalLink className="h-3 w-3" />
-                          Open Full Expo Snack
-                        </Button>
-                      </a>
-                      <a
-                        href={`https://expo.dev/go?id=${project.bundleId}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full"
-                        data-testid="link-expo-go"
-                      >
-                        <Button size="sm" variant="outline" className="gap-1.5 w-full text-xs">
-                          <Smartphone className="h-3 w-3" />
-                          Open in Expo Go
+                          Open in Expo Snack
                         </Button>
                       </a>
                     </div>
-                    <div className="p-2 rounded-md bg-muted/40 border border-border">
-                      <p className="text-[10px] text-muted-foreground font-mono break-all leading-relaxed">
-                        {project.bundleId}
-                      </p>
-                    </div>
+                  )}
+                  <div className="p-2 rounded-md bg-muted/40 border border-border">
+                    <p className="text-[10px] text-muted-foreground font-mono break-all leading-relaxed">
+                      {project.bundleId}
+                    </p>
                   </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
+                </CardContent>
+              </Card>
+            );
+          })()}
 
           {metrics && (
             <Card>
