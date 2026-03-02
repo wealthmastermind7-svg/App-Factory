@@ -44,7 +44,7 @@ File: `server/agents/engine.ts`
 
 11 AI agents across three model tiers:
 
-**Code generation** (`kimi-k2-0905-preview`, 8192 tokens):
+**Code generation** (`kimi-k2.5`, 8192 tokens):
 - `VulcanExpoBuilder` — React Native/Expo app code generation (build phase)
 
 **Research/web search** (`moonshot-v1-128k` with `$web_search` tool):

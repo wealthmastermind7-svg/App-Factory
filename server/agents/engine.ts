@@ -135,7 +135,7 @@ Output ONLY the complete App.tsx source code starting with "import { useState }"
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "kimi-k2-0905-preview",
+        model: "kimi-k2.5",
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
@@ -148,7 +148,7 @@ Output ONLY the complete App.tsx source code starting with "import { useState }"
 
     if (!response.ok) {
       const errText = await response.text();
-      console.error(`[Engine] kimi-k2 codegen error ${response.status}: ${errText}`);
+      console.error(`[Engine] kimi-k2.5 codegen error ${response.status}: ${errText}`);
       return null;
     }
 
@@ -158,7 +158,7 @@ Output ONLY the complete App.tsx source code starting with "import { useState }"
     code = code.replace(/^```(?:jsx?|tsx?|javascript|typescript)?\n?/m, "").replace(/\n?```\s*$/m, "").trim();
 
     if (code.includes("import") && code.includes("export default")) {
-      console.log(`[Engine] kimi-k2-0905-preview generated ${code.length} chars of app code for "${project.name}"`);
+      console.log(`[Engine] kimi-k2.5 generated ${code.length} chars of app code for "${project.name}"`);
       return code;
     }
 
@@ -383,8 +383,8 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
       await storage.updateProject(project.id, { runStatus: "idle" });
       const freshProject = await storage.getProjectById(project.id);
       if (freshProject) {
-        // Generate premium AI-powered app code via kimi-k2-0905-preview
-        console.log(`[Engine] Generating premium app code for "${freshProject.name}" via kimi-k2-0905-preview...`);
+        // Generate premium AI-powered app code via kimi-k2.5
+        console.log(`[Engine] Generating premium app code for "${freshProject.name}" via kimi-k2.5...`);
         const aiAppCode = await generateAIAppCode(freshProject);
         const appCode = aiAppCode ?? generatePremiumAppCode(freshProject);
         if (aiAppCode) {
@@ -392,7 +392,7 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
             projectId: project.id,
             agent: "VulcanExpoBuilder",
             phase: "ready_for_eas",
-            message: `kimi-k2-0905-preview generated ${aiAppCode.length} chars of premium React Native code`,
+            message: `kimi-k2.5 generated ${aiAppCode.length} chars of premium React Native code`,
             level: "info",
             output: aiAppCode.slice(0, 2000),
           });
