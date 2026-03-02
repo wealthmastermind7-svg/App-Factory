@@ -7,6 +7,8 @@ import { syncRevenueCatMetrics, createRevenueCatApp } from "../integrations/reve
 import { uploadASCMetadata, findOrCreateASCApp } from "../integrations/asc";
 import type { Project } from "@shared/schema";
 import { PHASES } from "@shared/schema";
+import { readFileSync } from "fs";
+import { join } from "path";
 
 const MOONSHOT_API = "https://api.moonshot.ai/v1/chat/completions";
 const MOONSHOT_KEY = process.env.MOONSHOT_API_KEY;
@@ -75,51 +77,236 @@ export async function getRunningCount(): Promise<number> {
   return storage.countRunningProjects();
 }
 
-const CAT_CODE_THEMES: Record<string, string> = {
-  finance: "deep purple accent (#7C3AED) on very dark background (#060412). Show a large balance hero like '$12,480', recent transaction list with income/expense coloring, and budget breakdown with progress bars.",
-  health: "emerald green accent (#10B981) on very dark background (#021008). Show a 'Day 12 Streak' hero, a toggleable daily habits checklist, and weekly wellness stats with progress bars.",
-  productivity: "blue accent (#3B82F6) on very dark background (#030810). Show tasks done today as a large number hero, a toggleable task list with priority labels, and project progress bars.",
-  education: "pink accent (#EC4899) on very dark background (#09030F). Show course progress percentage as hero, active courses list with lesson counts, and topic categories with progress bars.",
-  travel: "sky blue accent (#0EA5E9) on very dark background (#00080F). Show countries visited as hero number, a travel log with destinations and dates, and top destinations to explore with ratings.",
-  social: "orange accent (#F97316) on very dark background (#0F0402). Show follower count as large hero, recent activity feed with interaction types, and trending topics with post counts.",
-  lifestyle: "violet accent (#A855F7) on very dark background (#08030F). Show a daily score hero, activity checklist, and weekly lifestyle stats with progress bars.",
-  utilities: "cyan accent (#22D3EE) on very dark background (#030303). Show a feature overview hero, interactive tool cards, and usage analytics with progress bars.",
+const CAT_DESIGN_BLUEPRINTS: Record<string, string> = {
+  finance: `
+COLORS: bg=#0a0b0f surf=#13141a surfH=#1c1d25 acc=#c5a059 (gold) txt=white mut=rgba(148,163,184,1)
+
+HERO TAB — BANKING DASHBOARD:
+- Header (sticky): app name left in 22px bold (acc color), notification bell Ionicons right (acc color). borderBottomWidth:1 borderBottomColor:rgba(197,160,89,0.12)
+- Hero section (centered, paddingTop:32): micro-label "NET WORTH" (fontSize:10, letterSpacing:3, textTransform:'uppercase', fontWeight:'800', color:acc). Below: giant "$24,800" in fontSize:80 fontWeight:'800' color:txt letterSpacing:-3. Behind the number: TWO absolute decorative rings (position:'absolute', width:180 height:180 borderRadius:90 borderWidth:1 borderColor:rgba(197,160,89,0.06)) and (width:220 height:220 borderRadius:110 borderWidth:1 borderColor:rgba(197,160,89,0.04)). Below number: trend badge row (flexDirection:'row', backgroundColor:rgba(197,160,89,0.1), borderRadius:20, paddingHorizontal:12, paddingVertical:4, borderWidth:1, borderColor:rgba(197,160,89,0.2)): Ionicons "trending-up" size:12 acc + Text "+2.4% this month" fontSize:10 fontWeight:'700' acc letterSpacing:1
+- "30-Day Forecast" section title: fontSize:10 letterSpacing:3 textTransform:'uppercase' fontWeight:'800' mut. Below: a luxury gradient card (backgroundColor:#1a1d23, borderRadius:18, borderWidth:1, borderColor:rgba(197,160,89,0.1), padding:20, height:120, overflow:'hidden'): a bar chart at bottom — flexDirection:'row', alignItems:'flex-end', gap:4, absolute bottom:0 left:0 right:0 paddingHorizontal:16 — 10 Views varying heights [40,50,45,60,75,85,80,95,80,70] as percentage strings, each width:14 borderRadius:4 backgroundColor:acc, opacity increases with index (0.1 to 1.0). Over the chart (relative z:10): micro-label "PEAK VOLATILITY" + italic sub-label "Oct 24 – Nov 02" fontSize:12 fontStyle:'italic'.
+- 2x2 status grid (marginTop:20 gap:10): 4 cards each backgroundColor:#13141a borderRadius:18 padding:16: row with Ionicons top-left + colored dot top-right (width:8 height:8 borderRadius:4 backgroundColor:statusColor shadowColor:statusColor shadowOpacity:0.8 shadowRadius:6 elevation:3). Below: bold title fontSize:13 + micro-status fontSize:10 mut uppercase letterSpacing:1. Status colors: emerald #10B981, amber #F59E0B, blue #3B82F6, red #EF4444.
+- Full-width CTA button: backgroundColor:acc height:56 borderRadius:16 flexDirection:'row' alignItems:'center' justifyContent:'center' gap:8. Ionicons "sparkles" size:18 color:#000 + Text "Generate Report" fontSize:14 fontWeight:'800' color:#0a0b0f letterSpacing:2 textTransform:'uppercase'. onPress: Alert.alert('Report Generated', 'Your financial report is ready.')
+
+EXPLORE TAB — PORTFOLIO BREAKDOWN:
+- Title fontSize:36 fontWeight:'800' letterSpacing:-1 + subtitle mut
+- 5 asset cards: backgroundColor:#13141a borderRadius:18 borderWidth:1 borderColor:rgba(197,160,89,0.08) padding:18 marginBottom:10. Row: Ionicons icon square (44x44 borderRadius:14 backgroundColor:#1c1d25) + name fontSize:16 fontWeight:'700' + allocation "32%" fontSize:18 fontWeight:'800' acc. Below: gradient progress bar (height:5 borderRadius:3 backgroundColor:rgba(197,160,89,0.15)), inner View width = pct+'%' backgroundColor:acc borderRadius:3. onPress: Alert.alert(name, allocation + ' of your portfolio')
+
+PROFILE TAB — ACCOUNT:
+- Centered person-circle Ionicons size:72 color:acc + name fontSize:24 fontWeight:'800' + "PRO" pill
+- Row of 3 stat cards
+- 5 menu rows each onPress: Alert.alert(row.label, row.sub + ' — full access in premium plan')
+`,
+
+  health: `
+COLORS: bg=#050d08 surf=#0a1a0e surfH=#0f2314 acc=#10B981 (emerald) txt=white mut=rgba(148,163,184,1)
+
+HERO TAB — FITNESS TRACKER (cinematic overlay style):
+- Full-screen layout (no scroll on this tab, flex:1 justifyContent:'space-between')
+- Background: large ImageBackground or View with backgroundColor:#050d08 taking 38% of screen height at top. Over it: LinearGradient overlay from transparent to T.bg (top-to-bottom). On the image area: centered micro-label "CURRENT WORKOUT" (fontSize:10 letterSpacing:3 textTransform:'uppercase' fontWeight:'800' acc opacity:0.8) + bold italic exercise name "Morning Strength" fontSize:40 fontWeight:'800' fontStyle:'italic' textTransform:'uppercase' txt
+- Glass panel card (backgroundColor:rgba(255,255,255,0.06) borderWidth:1 borderColor:rgba(255,255,255,0.1) borderRadius:20 padding:24 marginHorizontal:20): flex row of TWO stats separated by a vertical divider (width:1 backgroundColor:rgba(255,255,255,0.1)). Each stat: micro-label "PROGRESS"/"TARGET" + large value "Set 3 of 5" / "8 Reps" fontSize:32 fontWeight:'800'
+- SVG circular progress ring (centered, marginTop:24): Svg width=160 height=160. Circle cx=80 cy=80 r=66 stroke=rgba(255,255,255,0.08) strokeWidth=8 fill=none. Circle cx=80 cy=80 r=66 stroke=acc strokeWidth=8 fill=none strokeDasharray=414.7 strokeDashoffset=165 strokeLinecap='round' transform='rotate(-90 80 80)'. Over ring (absolute inset:0 justifyContent:'center' alignItems:'center'): micro-label "REST" + timer "1:30" fontSize:32 fontWeight:'800'
+- 3 action buttons (marginHorizontal:20 gap:8): row of 2 glass-panel buttons (flex:1 height:56 borderRadius:14 backgroundColor:rgba(255,255,255,0.06) borderWidth:1 borderColor:rgba(255,255,255,0.1) flexDirection:'row' alignItems:'center' justifyContent:'center' gap:6). Below: primary CTA "NEXT SET" full-width height:64 backgroundColor:acc borderRadius:16 flexDirection:'row' alignItems:'center' justifyContent:'center' gap:8 Ionicons "arrow-forward" size:20 color:#000. All buttons have real onPress (Alert or state update)
+
+EXPLORE TAB — WORKOUT LIBRARY:
+- 5 workout cards: luxury gradient backgroundColor:#0a1a0e borderRadius:18 borderWidth:1 borderColor:rgba(16,185,129,0.1) padding:18. Ionicons icon square + name + duration badge + difficulty dots (3 small circles filled/outlined) + chevron. onPress: Alert.alert(name, 'Duration: ' + duration)
+
+PROFILE TAB — ATHLETE:
+- SVG ring for weekly goal % (same pattern as hero)
+- Streak counter row with Ionicons "flame" acc
+- 3 stat cards + 5 menu rows with Alert.alert
+`,
+
+  productivity: `
+COLORS: bg=#030810 surf=#080f1a surfH=#0f1e35 acc=#3B82F6 (blue) txt=white mut=rgba(148,163,184,1)
+
+HERO TAB — COMMAND CENTER:
+- Header: app name left acc color + "PRO" pill right
+- Hero (centered paddingTop:28): micro-label "COMPLETED TODAY", giant number (items.filter(i=>done.indexOf(i.id)!==-1).length shown as fontSize:88 fontWeight:'800' acc letterSpacing:-4), decorative rings behind it (two absolute Views), trend badge "+3 from yesterday"
+- Horizontal scroll of 3 priority cards (height:100 marginHorizontal:24 marginTop:20): each backgroundColor:#0f1e35 borderRadius:16 padding:16 width:140 marginRight:10. Colored dot top (red/amber/emerald) + count fontSize:28 fontWeight:'800' + label fontSize:11 mut uppercase
+- Section "Active Projects" (marginTop:24 marginHorizontal:24): 2x2 grid gap:10. Each cell: backgroundColor:#080f1a borderRadius:18 borderWidth:1 borderColor:rgba(59,130,246,0.1) padding:16. Project name fontSize:14 fontWeight:'700' + due date fontSize:11 mut + LinearGradient progress bar (height:4 borderRadius:2)
+- CTA button "Add Task" (full-width marginHorizontal:24 marginTop:20): backgroundColor:acc height:56 borderRadius:16, onPress: setShowModal(true)
+
+EXPLORE TAB — PROJECT BOARD:
+- 5 project cards with SVG mini-rings (Svg width=48 height=48, Circle stroke=acc, progress based on pct). Tap: Alert.alert(name, pct+'% complete')
+
+PROFILE TAB — WORKSPACE:
+- Productivity score SVG ring + 3 stat cards + 5 menu rows with Alert.alert
+`,
+
+  education: `
+COLORS: bg=#09030f surf=#130720 surfH=#1e0d40 acc=#EC4899 (pink) txt=white mut=rgba(148,163,184,1)
+
+HERO TAB — LEARNING DASHBOARD:
+- Header: app name left + XP badge right (backgroundColor:rgba(236,72,153,0.15) borderRadius:20 paddingHorizontal:10 paddingVertical:4): "⚡ 2,840 XP" fontSize:11 fontWeight:'700' acc
+- Hero (centered paddingTop:24): italic serif-style label "Course Progress" (fontStyle:'italic' fontSize:28 fontWeight:'700' rgba(255,255,255,0.7)), below: giant "68%" fontSize:80 fontWeight:'800' acc letterSpacing:-3, decorative rings, trend badge "3 lessons to go"
+- "Weekly Study Hours" section: luxury card (backgroundColor:#13072a borderRadius:18 borderWidth:1 borderColor:rgba(236,72,153,0.1) padding:20 marginHorizontal:24 marginTop:20). Bar chart: 7 bars for Mon-Sun, heights [30,70,50,90,60,80,40]% — flexDirection:'row' alignItems:'flex-end' gap:6 height:80. Each bar: flex:1 borderRadius:4 backgroundColor:acc, opacity varies. X-axis labels below in fontSize:9 mut.
+- "Currently Learning" (marginTop:20 marginHorizontal:24): 3 course cards side-scrollable or stacked: backgroundColor:#13072a borderRadius:18 borderWidth:1 borderColor:rgba(236,72,153,0.08) padding:16 marginBottom:10. Ionicons icon square + course name fontSize:15 fontWeight:'700' + "Lesson X of Y" fontSize:12 mut + progress bar (height:4 borderRadius:2 backgroundColor:#1e0d40, inner backgroundColor:acc width=pct+'%')
+
+EXPLORE TAB — COURSE CATALOG:
+- 5 category cards with icon, name, course count badge, chevron, onPress: Alert.alert(name, courseCount + ' courses available')
+
+PROFILE TAB — STUDENT:
+- SVG completion ring + certificate count with Ionicons trophy + 3 stat cards + 5 menu rows Alert.alert
+`,
+
+  travel: `
+COLORS: bg=#00060f surf=#060d18 surfH=#0d1e2e acc=#0EA5E9 (sky) txt=white mut=rgba(148,163,184,1)
+
+HERO TAB — DISCOVERY:
+- Header: app name acc + compass Ionicons right
+- ImageBackground-style hero (View height:220 backgroundColor:#060d18 borderRadius:0 marginBottom:0 overflow:'hidden'): large Ionicons "earth" size:120 color:rgba(14,165,233,0.08) absolutely centered. Over it: LinearGradient from rgba(0,6,15,0) to rgba(0,6,15,1). Floating glass card (position:'absolute' bottom:16 left:20 right:20 backgroundColor:rgba(255,255,255,0.08) borderWidth:1 borderColor:rgba(255,255,255,0.15) borderRadius:16 padding:14): micro-label "EXPLORING NEXT" + italic destination "Bali, Indonesia" fontSize:20 fontWeight:'800' fontStyle:'italic'
+- Countries hero (centered marginTop:20): decorative rings behind number, giant "12" fontSize:80 fontWeight:'800' acc, trend badge "Countries Visited"
+- Horizontal ScrollView of destination cards (marginTop:20 paddingLeft:20): each width:160 height:110 backgroundColor:#060d18 borderRadius:18 borderWidth:1 borderColor:rgba(14,165,233,0.1) padding:14 marginRight:12. Ionicons "location" acc + name fontSize:15 fontWeight:'700' + star row (Ionicons "star" size:12 acc repeated) + bookmark Ionicons right. onPress: Alert.alert(destination, 'Tap to view trip details')
+- "Recent Trips" list (marginHorizontal:24 marginTop:20): 3 items each with date pill (backgroundColor:rgba(14,165,233,0.12) borderRadius:8 paddingHorizontal:8 paddingVertical:3) + destination name + duration
+
+EXPLORE TAB — DESTINATIONS:
+- 5 destination cards: icon + name + country + 5-star Ionicons rating row (acc filled, mut outline) + save button. onPress: Alert.alert
+
+PROFILE TAB — TRAVELER:
+- SVG ring for countries visited %, 3 stat cards, 5 menu rows Alert.alert
+`,
+
+  social: `
+COLORS: bg=#0f0402 surf=#1a0804 surfH=#2d1208 acc=#F97316 (orange) txt=white mut=rgba(148,163,184,1)
+
+HERO TAB — FEED:
+- Header: app name left + "LIVE" badge (backgroundColor:rgba(249,115,22,0.15) borderRadius:12 paddingHorizontal:8 paddingVertical:3): glowing dot (width:6 height:6 borderRadius:3 backgroundColor:#EF4444 shadowColor:'#EF4444' shadowRadius:6) + "LIVE" fontSize:10 acc fontWeight:'800'. Bell Ionicons right.
+- Story row (paddingTop:16 paddingLeft:20): horizontal ScrollView. First circle: "Your Story" (width:64 height:64 borderRadius:32 backgroundColor:rgba(249,115,22,0.15) borderWidth:2 borderDashStyle dashed borderColor:acc justifyContent:'center' alignItems:'center'): Ionicons "add" size:24 acc. Then 5 user story circles: gradient border ring via two overlapping Views (outer: width:66 height:66 borderRadius:33 backgroundColor:acc, inner: width:60 height:60 borderRadius:30 backgroundColor:#1a0804 centered). Letter avatar inside. Username below fontSize:10 mut.
+- Feed (marginTop:16): 3 post cards (backgroundColor:#1a0804 borderRadius:20 borderWidth:1 borderColor:rgba(249,115,22,0.08) marginHorizontal:16 marginBottom:14 overflow:'hidden'). Top row: avatar circle acc + username fontSize:14 fontWeight:'700' + "Follow" pill button. Content area: large View height:200 backgroundColor:#2d1208 (simulates image) with LinearGradient overlay at bottom + Ionicons overlay icon (camera-outline size:48 rgba). Action row: like/comment/share with Ionicons and counts. onPress heart: toggles liked state, animates count. Share: Alert.alert
+
+EXPLORE TAB — TRENDING:
+- Search bar at top (glass panel style) + 5 trending cards: hashtag, post count, Ionicons trending-up, acc badge. onPress: Alert.alert
+
+PROFILE TAB — CREATOR:
+- SVG ring engagement rate, 3 follower stat cards, 5 menu rows Alert.alert
+`,
+
+  lifestyle: `
+COLORS: bg=#08030f surf=#130726 surfH=#1e0e3c acc=#A855F7 (violet) txt=white mut=rgba(148,163,184,1)
+
+HERO TAB — MOOD JOURNAL:
+- Header: app name + Ionicons "pencil" right (opens write modal)
+- Italic serif hero label: "How are you feeling today?" fontStyle:'italic' fontSize:24 fontWeight:'700' rgba(255,255,255,0.7) textAlign:'center' paddingTop:24 paddingHorizontal:24
+- Mood selector (marginTop:24 marginHorizontal:20): horizontal row of 5 mood circles. Each TouchableOpacity: width:56 height:56 borderRadius:28, tapping selects it. Selected: borderWidth:2 borderColor:acc backgroundColor:rgba(168,85,247,0.15) shadowColor:acc shadowRadius:8 shadowOpacity:0.6. Unselected: backgroundColor:rgba(255,255,255,0.04) borderWidth:1 borderColor:rgba(255,255,255,0.08). Ionicons inside: "happy" "smile" "remove-circle" "sad" "thunderstorm" sizes:28 acc (selected) or mut. Label below fontSize:9 mut textAlign:'center'. Track with useState(null) for selectedMood.
+- "Today's Entry" glass card (marginHorizontal:20 marginTop:24): backgroundColor:rgba(255,255,255,0.04) borderWidth:1 borderColor:rgba(255,255,255,0.08) borderRadius:20 padding:20. Micro-label "TODAY'S ENTRY". Placeholder italic text fontSize:14 fontStyle:'italic' mut lineHeight:22. Ionicons "pencil" acc bottom-right. onPress: setShowModal(true)
+- "Previous Entries" (marginHorizontal:24 marginTop:24): 3 items each: date pill + mood Ionicons + excerpt fontSize:13 mut lineHeight:19 + chevron. onPress: Alert.alert(date, excerpt)
+- CTA "Write Entry" full-width backgroundColor:acc height:56 borderRadius:16 onPress: setShowModal(true)
+
+EXPLORE TAB — INSIGHTS:
+- Weekly mood bar chart (7 bars Mon-Sun varying heights) in luxury card + 4 insight cards with LinearGradient tint + Ionicons + title + description. onPress: Alert.alert
+
+PROFILE TAB — WELLNESS:
+- SVG ring streak %, 3 stat cards, 5 menu rows Alert.alert
+`,
+
+  utilities: `
+COLORS: bg=#030303 surf=#0d0d0d surfH=#171717 acc=#22D3EE (cyan) txt=white mut=rgba(148,163,184,1)
+
+HERO TAB — TOOL DASHBOARD:
+- Header: app name + Ionicons "notifications" right acc
+- Search bar (marginHorizontal:20 marginTop:16): glass panel (backgroundColor:rgba(255,255,255,0.05) borderWidth:1 borderColor:rgba(255,255,255,0.08) borderRadius:14 paddingHorizontal:14 paddingVertical:12 flexDirection:'row' alignItems:'center' gap:8): Ionicons "search" size:18 mut + TextInput placeholder "Search tools..." placeholderTextColor=mut color:txt flex:1
+- Tool grid (marginHorizontal:20 marginTop:20): 2-column grid (flexWrap:'wrap' flexDirection:'row' gap:10). 8 tool cards each width:(screenWidth-50)/2. Each: backgroundColor:#0d0d0d borderRadius:18 borderWidth:1 borderColor:rgba(34,211,238,0.08) padding:16 alignItems:'center'. Large Ionicons size:32 acc (one of: "color-wand" "resize" "qr-code" "calculator" "timer" "camera" "mic" "share-social"). Label fontSize:12 fontWeight:'600' txt marginTop:8. onPress: Alert.alert(toolName, 'Tap to open ' + toolName)
+- "Recent Activity" (marginHorizontal:24 marginTop:24): 4 items with Ionicons icon + action description + time-ago fontSize:11 mut + status dot (glowing, colored). Micro-label section header.
+- Usage bar chart (marginHorizontal:20 marginTop:16): luxury card backgroundColor:#0d0d0d borderRadius:18 borderWidth:1 borderColor:rgba(34,211,238,0.08) padding:20. "Usage This Week" micro-label. 7 bars Mon-Sun varying heights, flexDirection:'row' alignItems:'flex-end' gap:6 height:60.
+
+EXPLORE TAB — CATEGORIES:
+- 5 category cards: icon square + name + tool count + chevron. onPress: Alert.alert
+
+PROFILE TAB — ACCOUNT:
+- Usage SVG ring + plan tier badge + 3 stat cards + 5 menu rows Alert.alert
+`,
 };
+
+function loadDesignRef(filename: string): string {
+  try {
+    const p = join(process.cwd(), "attached_assets", filename);
+    return readFileSync(p, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+const DESIGN_REF_1 = loadDesignRef("Pasted--DOCTYPE-html-html-class-dark-lang-en-head-meta-charset_1772445969531.txt");
+const DESIGN_REF_2 = loadDesignRef("Pasted--DOCTYPE-html-html-class-dark-lang-en-head-meta-charset_1772446057842.txt");
 
 async function generateAIAppCode(project: Project): Promise<string | null> {
   if (!MOONSHOT_KEY) return null;
 
   const cat = (project.category ?? "utilities").toLowerCase();
-  const themeGuide = CAT_CODE_THEMES[cat] ?? CAT_CODE_THEMES.utilities;
+  const blueprint = CAT_DESIGN_BLUEPRINTS[cat] ?? CAT_DESIGN_BLUEPRINTS.utilities;
 
-  const systemPrompt = `You are an expert React Native developer building premium App Store apps. Output only clean, complete React Native source code with no markdown fences, no explanations, and no TypeScript type annotations.`;
+  const designRefSection = DESIGN_REF_1 && DESIGN_REF_2
+    ? `\n\nYou are building apps at the quality level of Google Stitch-generated UI. Study these two premium reference designs and extract their aesthetic patterns — decorative rings, luxury gradient cards, glowing status dots, bar chart visualizations, glass panels, SVG circular progress rings, micro-labels (10px uppercase tracking-widest), italic bold hero typography, and accent trend badges. Reproduce these patterns in React Native.\n\n=== REFERENCE DESIGN 1: Luxury Dashboard (gold accent, dark charcoal) ===\n${DESIGN_REF_1}\n\n=== REFERENCE DESIGN 2: Cinematic Fitness Tracker (purple accent, glass panels) ===\n${DESIGN_REF_2}`
+    : "";
+
+  const systemPrompt = `You are an expert React Native developer building premium App Store apps.${designRefSection}
+
+Output only clean, complete React Native source code with no markdown fences, no explanations, and no TypeScript type annotations.`;
 
   const userPrompt = `Generate a complete, premium, fully-functional React Native App.tsx file.
 
 App Name: "${project.name}"
 Category: ${project.category ?? "utilities"}
 Description: ${(project.description ?? "").slice(0, 200)}
-Design: Use ${themeGuide}
 
-STRICT REQUIREMENTS:
-1. IMPORTS — exactly these, nothing else:
+LAYOUT BLUEPRINT — follow this exactly for structure and visual patterns:
+${blueprint}
+
+REQUIREMENTS:
+
+1. IMPORTS — use exactly these:
    import { useState } from 'react';
-   import { View, Text, TouchableOpacity, ScrollView, SafeAreaView } from 'react-native';
+   import { View, Text, TouchableOpacity, ScrollView, SafeAreaView, Modal, TextInput, Alert, Dimensions } from 'react-native';
    import { StatusBar } from 'expo-status-bar';
    import { Ionicons } from '@expo/vector-icons';
 
-2. THREE TABS via bottom tab bar:
-   Tab 1 (Home): Giant hero number/metric (fontSize 72, fontWeight '800', letterSpacing -3) with uppercase category label above and a <Ionicons> icon beside it (size 36, accent color). Then TWO action buttons side-by-side. Then a labelled list of 5 interactive items — each item has a rounded square with <Ionicons name={item.iconName} size={22} color={T.acc} />, title, detail text, and a value on the right. Tapping toggles highlight (uses useState). Use iconName strings like "wallet-outline", "cart-outline", "home-outline", "fitness-outline" — relevant to the app category.
-   Tab 2 (Explore): 40px bold section title, subtitle, list of 5 cards each with <Ionicons> in square, title, subtitle, percentage number, and filled progress bar (inline View with width percentage string).
-   Tab 3 (Profile): Centered <Ionicons name="person-circle" size={72} color={T.acc} /> avatar (no emoji), 26px user name, "PRO MEMBER" pill badge, row of 3 stat cards (value + label), then 5 menu rows with <Ionicons> icon square, title, sub-label, and <Ionicons name="chevron-forward" size={16} color={T.mut} /> right arrow.
+2. THREE TABS matching the blueprint above. Name them appropriately for the category. Keep a bottom tab bar with Ionicons icons (outline for inactive, filled for active).
 
-3. HEADER BAR: App name in 22px bold on left, "PRO" pill badge in accent on right. Thin bottom border.
+3. GOOGLE STITCH DESIGN PATTERNS — use these in your components:
+   a) Decorative rings: TWO absolute-positioned Views behind hero metrics:
+      { position:'absolute', width:180, height:180, borderRadius:90, borderWidth:1, borderColor:'rgba(acc,0.06)' }
+      { position:'absolute', width:220, height:220, borderRadius:110, borderWidth:1, borderColor:'rgba(acc,0.04)' }
+   b) Trend badge: row with { backgroundColor:rgba(acc,0.1), borderRadius:20, paddingHorizontal:12, paddingVertical:4, borderWidth:1, borderColor:rgba(acc,0.2) } + Ionicons "trending-up" + fontSize:10 fontWeight:'700' text
+   c) Micro-labels: { fontSize:10, letterSpacing:3, textTransform:'uppercase', fontWeight:'800', color:T.acc }
+   d) Luxury cards: { backgroundColor:T.surf, borderRadius:18, borderWidth:1, borderColor:rgba(255,255,255,0.06), padding:20 }
+   e) Glowing status dots: { width:8, height:8, borderRadius:4, backgroundColor:statusColor, shadowColor:statusColor, shadowOpacity:0.8, shadowRadius:8, elevation:4 }
+   f) Bar charts: flexDirection:'row', alignItems:'flex-end', gap:4/6 — each bar is a View with varying height (use number for height, not string), borderRadius:4, backgroundColor:T.acc, opacity varies from 0.15 to 1.0
+   g) Glass panels: { backgroundColor:'rgba(255,255,255,0.05)', borderWidth:1, borderColor:'rgba(255,255,255,0.1)', borderRadius:18, padding:20 }
+   h) CTA button: { backgroundColor:T.acc, height:56, borderRadius:16, flexDirection:'row', alignItems:'center', justifyContent:'center' } + Ionicons icon + uppercase tracking text color:#000 or #fff depending on accent
+   i) Bottom nav: { borderTopWidth:1, borderTopColor:rgba(acc,0.12), backgroundColor:T.surf } — micro-label { fontSize:10, fontWeight:'700', letterSpacing:1.5, textTransform:'uppercase' }
 
-4. DESIGN: Theme colors in a var T object. Cards with borderRadius 18-20, border rgba(255,255,255,0.04). Surface colors slightly lighter than background.
+4. FULL INTERACTIVITY — EVERY TouchableOpacity MUST have a non-empty onPress. A silent button is a bug.
+   a) Primary list data managed via useState(INITIAL_ITEMS) — setItems for mutations
+   b) "+ Add" or primary action button: onPress={() => setShowModal(true)}
+   c) Each list item has a delete action: Ionicons "trash-outline" TouchableOpacity that calls setItems(items.filter(i => i.id !== item.id))
+   d) Hero metric recomputes live from state (e.g. done items count, items.length, etc.)
+   e) All menu/settings rows: onPress={() => Alert.alert(title, subtitle + ' — available in full version')}
+   f) Add New Modal:
+      <Modal visible={showModal} transparent={true} animationType="fade">
+        <View style={{position:'absolute',top:0,left:0,right:0,bottom:0,backgroundColor:'rgba(0,0,0,0.8)',justifyContent:'center',alignItems:'center',padding:24}}>
+          <View style={{backgroundColor:T.surf,borderRadius:24,padding:24,width:'100%'}}>
+            <Text style={{fontSize:18,fontWeight:'800',color:T.txt,marginBottom:16}}>Add New</Text>
+            <TextInput value={newText} onChangeText={setNewText} placeholder="Enter name..." placeholderTextColor={T.mut}
+              style={{backgroundColor:T.surfH,borderRadius:12,padding:14,color:T.txt,fontSize:16,borderWidth:1,borderColor:T.acc,marginBottom:16}} />
+            <TouchableOpacity onPress={saveItem} style={{backgroundColor:T.acc,borderRadius:12,padding:14,alignItems:'center',marginBottom:8}}>
+              <Text style={{fontSize:16,fontWeight:'800',color:'#000'}}>Save</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setShowModal(false)} style={{padding:12,alignItems:'center'}}>
+              <Text style={{fontSize:14,color:T.mut}}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
-5. CODE STYLE: Use var T = {...} for theme. Use regular var for data arrays (with iconName string fields, not emoji). Use function components. No TypeScript. No const/let — use var for all data. Use function() for event handlers. Only @expo/vector-icons for icons — no other external libraries.
-
-6. BOTTOM TAB BAR: Each tab has a <Ionicons> icon and label text below. Use outline variant (e.g. "home-outline") for inactive tabs and filled variant (e.g. "home") for active. Active tab icon sits on an accent-tinted rounded background with accent color text. Choose icon names appropriate to the tab content (Home → "home-outline"/"home", Explore → "search-outline"/"search", Profile → "person-outline"/"person").
+5. CODE STYLE:
+   - var T = { bg, surf, surfH, acc, txt, mut, pos, neg } theme object (use colors from blueprint)
+   - var for all data arrays. function() for event handlers. No TypeScript. No const/let for data.
+   - var _items = useState(INITIAL_ITEMS); var items = _items[0]; var setItems = _items[1];
+   - var _showModal = useState(false); var showModal = _showModal[0]; var setShowModal = _showModal[1];
+   - var _newText = useState(''); var newText = _newText[0]; var setNewText = _newText[1];
+   - saveItem function: if (newText.trim()) { setItems(items.concat([{id:String(Date.now()), ...defaults, label:newText}])); setNewText(''); setShowModal(false); }
+   - Only @expo/vector-icons for icons. No other external libraries. No expo-linear-gradient or react-native-svg.
 
 Output ONLY the complete App.tsx source code starting with "import { useState }".`;
 

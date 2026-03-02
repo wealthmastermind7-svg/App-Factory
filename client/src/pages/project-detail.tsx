@@ -547,7 +547,7 @@ export default function ProjectDetail() {
             const isShortUrl = !project.snackUrl.includes('?platform=');
             const snackId = isShortUrl ? new URL(project.snackUrl).pathname.slice(1) : null;
             const embedUrl = snackId
-              ? `https://snack.expo.dev/embedded?iframeId=atlas-${project.id}&snack=${snackId}&platform=web&preview=true&theme=dark`
+              ? `https://snack.expo.dev/embedded?iframeId=atlas-${project.id}&snack=${snackId}&platform=web&theme=dark`
               : null;
             return (
               <Card data-testid="card-expo-preview">

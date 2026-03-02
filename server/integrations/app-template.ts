@@ -280,13 +280,21 @@ export function generatePremiumAppCode(project: AppProject): string {
   const exploreJson = JSON.stringify(c.exploreItems);
   const statsJson = JSON.stringify(c.stats);
 
+  const tab0Active = c.tabIcons[0].replace("-outline", "");
+  const tab1Active = c.tabIcons[1].replace("-outline", "");
+  const tab2Active = c.tabIcons[2].replace("-outline", "");
+
+  const barHeights = [32, 56, 44, 70, 60, 80, 48];
+
   return `import { useState } from 'react';
 import {
   View, Text, TouchableOpacity,
-  ScrollView, SafeAreaView, Dimensions,
+  ScrollView, SafeAreaView, Modal, TextInput, Alert, Dimensions,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+
+var SCREEN_W = Dimensions.get('window').width;
 
 var T = {
   bg: '${t.bg}',
@@ -301,44 +309,97 @@ var T = {
   neg: '${t.neg}',
 };
 
-var ITEMS = ${itemsJson};
+var INITIAL_ITEMS = ${itemsJson};
 var EXPLORE = ${exploreJson};
 var STATS = ${statsJson};
+var BAR_HEIGHTS = ${JSON.stringify(barHeights)};
 
 function HomeScreen(props) {
+  var items = props.items;
+  var setItems = props.setItems;
   var checked = props.checked;
   var onToggle = props.onToggle;
+  var showModal = props.showModal;
+  var setShowModal = props.setShowModal;
+  var newText = props.newText;
+  var setNewText = props.setNewText;
+
+  function saveItem() {
+    if (newText.trim()) {
+      var defaultItem = INITIAL_ITEMS[0];
+      setItems(items.concat([{
+        id: String(Date.now()),
+        iconName: defaultItem ? defaultItem.iconName : 'add-circle-outline',
+        label: newText.trim(),
+        value: 'New',
+        detail: 'Added by you',
+      }]));
+      setNewText('');
+      setShowModal(false);
+    }
+  }
+
   return (
-    <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
-      <View style={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 4 }}>
-        <Text style={{ fontSize: 12, color: T.sub, letterSpacing: 2, textTransform: 'uppercase', fontWeight: '600' }}>
+    <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 100 }}>
+
+      {/* Hero Section with Decorative Rings */}
+      <View style={{ alignItems: 'center', paddingTop: 32, paddingBottom: 8 }}>
+        <Text style={{ fontSize: 10, color: T.acc, letterSpacing: 3, textTransform: 'uppercase', fontWeight: '800', marginBottom: 8 }}>
           ${c.heroLabel.toUpperCase()}
         </Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6, gap: 12 }}>
-          <Ionicons name="${c.heroIconName}" size={36} color={T.acc} />
-          <Text style={{ fontSize: 72, fontWeight: '800', color: T.txt, letterSpacing: -3, lineHeight: 80 }}>
-            ${c.heroNum}
-          </Text>
+        <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ position: 'absolute', width: 180, height: 180, borderRadius: 90, borderWidth: 1, borderColor: T.accS }} />
+          <View style={{ position: 'absolute', width: 220, height: 220, borderRadius: 110, borderWidth: 1, borderColor: 'rgba(255,255,255,0.02)' }} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 40 }}>
+            <Ionicons name="${c.heroIconName}" size={36} color={T.acc} />
+            <Text style={{ fontSize: 72, fontWeight: '800', color: T.txt, letterSpacing: -3, lineHeight: 80 }}>
+              {checked.filter(function(id) { return items.map(function(i) { return i.id; }).indexOf(id) !== -1; }).length || '${c.heroNum}'}
+            </Text>
+          </View>
         </View>
-        <Text style={{ fontSize: 14, color: T.pos, marginTop: 6, fontWeight: '600' }}>
-          ${c.heroSub}
-        </Text>
+        {/* Trend Badge */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: T.accS, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 5, borderWidth: 1, borderColor: T.acc, marginTop: -8 }}>
+          <Ionicons name="trending-up" size={11} color={T.acc} />
+          <Text style={{ fontSize: 10, color: T.acc, fontWeight: '700', letterSpacing: 1 }}>${c.heroSub}</Text>
+        </View>
       </View>
 
-      <View style={{ flexDirection: 'row', marginHorizontal: 24, marginTop: 24, marginBottom: 20 }}>
-        <TouchableOpacity style={{ flex: 1, backgroundColor: T.acc, borderRadius: 14, paddingVertical: 14, alignItems: 'center', marginRight: 10 }}>
-          <Text style={{ fontSize: 14, fontWeight: '700', color: '#fff' }}>+ Add New</Text>
+      {/* Forecast / Chart Card */}
+      <View style={{ marginHorizontal: 20, marginTop: 24, backgroundColor: T.surf, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)', padding: 20, height: 120, overflow: 'hidden' }}>
+        <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
+          {BAR_HEIGHTS.map(function(h, idx) {
+            return (
+              <View key={idx} style={{ flex: 1, height: h, borderRadius: 4, backgroundColor: T.acc, opacity: 0.15 + idx * 0.12 }} />
+            );
+          })}
+        </View>
+        <Text style={{ fontSize: 10, color: T.mut, letterSpacing: 2.5, textTransform: 'uppercase', fontWeight: '800' }}>7-DAY OVERVIEW</Text>
+        <Text style={{ fontSize: 13, color: T.txt, fontStyle: 'italic', marginTop: 4 }}>${c.itemsLabel}</Text>
+      </View>
+
+      {/* Action Buttons */}
+      <View style={{ flexDirection: 'row', marginHorizontal: 20, marginTop: 20, gap: 10 }}>
+        <TouchableOpacity
+          onPress={function() { setShowModal(true); }}
+          style={{ flex: 1, backgroundColor: T.acc, borderRadius: 14, height: 52, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}
+        >
+          <Ionicons name="add" size={18} color="#000" />
+          <Text style={{ fontSize: 14, fontWeight: '800', color: '#000', letterSpacing: 0.5 }}>Add New</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={{ flex: 1, backgroundColor: T.surf, borderRadius: 14, paddingVertical: 14, alignItems: 'center' }}>
+        <TouchableOpacity
+          onPress={function() { Alert.alert('All Items', 'You have ' + items.length + ' items total.'); }}
+          style={{ flex: 1, backgroundColor: T.surf, borderRadius: 14, height: 52, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)' }}
+        >
           <Text style={{ fontSize: 14, fontWeight: '700', color: T.txt }}>View All</Text>
         </TouchableOpacity>
       </View>
 
-      <View style={{ paddingHorizontal: 24 }}>
-        <Text style={{ fontSize: 11, color: T.mut, letterSpacing: 1.5, textTransform: 'uppercase', fontWeight: '700', marginBottom: 12 }}>
+      {/* Items List */}
+      <View style={{ paddingHorizontal: 20, marginTop: 24 }}>
+        <Text style={{ fontSize: 10, color: T.mut, letterSpacing: 2.5, textTransform: 'uppercase', fontWeight: '800', marginBottom: 14 }}>
           ${c.itemsLabel.toUpperCase()}
         </Text>
-        {ITEMS.map(function(item) {
+        {items.map(function(item) {
           var active = checked.indexOf(item.id) !== -1;
           return (
             <TouchableOpacity
@@ -352,7 +413,7 @@ function HomeScreen(props) {
                 padding: 16,
                 marginBottom: 10,
                 borderWidth: 1,
-                borderColor: active ? T.acc : 'rgba(255,255,255,0.04)',
+                borderColor: active ? T.acc : 'rgba(255,255,255,0.06)',
               }}
             >
               <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: T.surfH, justifyContent: 'center', alignItems: 'center', marginRight: 14 }}>
@@ -362,26 +423,54 @@ function HomeScreen(props) {
                 <Text style={{ fontSize: 15, fontWeight: '600', color: T.txt }}>{item.label}</Text>
                 <Text style={{ fontSize: 12, color: T.mut, marginTop: 2 }}>{item.detail}</Text>
               </View>
-              <Text style={{
-                fontSize: 13,
-                fontWeight: '700',
-                color: item.positive === false ? T.neg : item.positive === true ? T.pos : T.sub,
-              }}>
+              <Text style={{ fontSize: 13, fontWeight: '700', color: item.positive === false ? T.neg : item.positive === true ? T.pos : T.sub, marginRight: 10 }}>
                 {item.value}
               </Text>
+              <TouchableOpacity
+                onPress={function() { setItems(items.filter(function(i) { return i.id !== item.id; })); }}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="trash-outline" size={15} color={T.mut} />
+              </TouchableOpacity>
             </TouchableOpacity>
           );
         })}
       </View>
+
+      {/* Add New Modal */}
+      <Modal visible={showModal} transparent={true} animationType="fade">
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.82)', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+          <View style={{ backgroundColor: T.surf, borderRadius: 24, padding: 24, width: '100%', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' }}>
+            <Text style={{ fontSize: 20, fontWeight: '800', color: T.txt, marginBottom: 6, letterSpacing: -0.5 }}>Add New Item</Text>
+            <Text style={{ fontSize: 13, color: T.mut, marginBottom: 20 }}>Give your new item a name</Text>
+            <TextInput
+              value={newText}
+              onChangeText={setNewText}
+              placeholder="Enter name..."
+              placeholderTextColor={T.mut}
+              style={{ backgroundColor: T.surfH, borderRadius: 12, padding: 14, color: T.txt, fontSize: 16, borderWidth: 1, borderColor: T.acc, marginBottom: 16 }}
+            />
+            <TouchableOpacity
+              onPress={saveItem}
+              style={{ backgroundColor: T.acc, borderRadius: 12, padding: 14, alignItems: 'center', marginBottom: 10 }}
+            >
+              <Text style={{ fontSize: 16, fontWeight: '800', color: '#000' }}>Save</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={function() { setShowModal(false); setNewText(''); }} style={{ padding: 12, alignItems: 'center' }}>
+              <Text style={{ fontSize: 14, color: T.mut }}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
 
 function ExploreScreen() {
   return (
-    <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
-      <View style={{ paddingHorizontal: 24, paddingTop: 28 }}>
-        <Text style={{ fontSize: 40, fontWeight: '800', color: T.txt, letterSpacing: -1, marginBottom: 4 }}>
+    <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 100 }}>
+      <View style={{ paddingHorizontal: 20, paddingTop: 28 }}>
+        <Text style={{ fontSize: 36, fontWeight: '800', color: T.txt, letterSpacing: -1, marginBottom: 4 }}>
           ${c.exploreTitle}
         </Text>
         <Text style={{ fontSize: 14, color: T.mut, marginBottom: 28 }}>
@@ -389,7 +478,11 @@ function ExploreScreen() {
         </Text>
         {EXPLORE.map(function(item, i) {
           return (
-            <View key={i} style={{ backgroundColor: T.surf, borderRadius: 20, padding: 20, marginBottom: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.04)' }}>
+            <TouchableOpacity
+              key={i}
+              onPress={function() { Alert.alert(item.title, item.sub + ' — tap to explore more.'); }}
+              style={{ backgroundColor: T.surf, borderRadius: 20, padding: 20, marginBottom: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)' }}
+            >
               <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14 }}>
                 <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: T.surfH, justifyContent: 'center', alignItems: 'center', marginRight: 14 }}>
                   <Ionicons name={item.iconName} size={22} color={T.acc} />
@@ -398,12 +491,12 @@ function ExploreScreen() {
                   <Text style={{ fontSize: 16, fontWeight: '700', color: T.txt }}>{item.title}</Text>
                   <Text style={{ fontSize: 12, color: T.mut, marginTop: 2 }}>{item.sub}</Text>
                 </View>
-                <Text style={{ fontSize: 16, fontWeight: '800', color: T.acc }}>{item.pct}%</Text>
+                <Text style={{ fontSize: 18, fontWeight: '800', color: T.acc }}>{item.pct}%</Text>
               </View>
               <View style={{ height: 6, backgroundColor: T.surfH, borderRadius: 3, overflow: 'hidden' }}>
                 <View style={{ width: item.pct + '%', height: '100%', backgroundColor: T.acc, borderRadius: 3 }} />
               </View>
-            </View>
+            </TouchableOpacity>
           );
         })}
       </View>
@@ -413,43 +506,50 @@ function ExploreScreen() {
 
 function ProfileScreen() {
   return (
-    <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
-      <View style={{ paddingHorizontal: 24, paddingTop: 36 }}>
-        <View style={{ alignItems: 'center', marginBottom: 36 }}>
-          <View style={{
-            width: 96, height: 96, borderRadius: 48,
-            backgroundColor: T.accS, borderWidth: 2, borderColor: T.acc,
-            justifyContent: 'center', alignItems: 'center', marginBottom: 16,
-          }}>
-            <Ionicons name="person-circle" size={64} color={T.acc} />
-          </View>
-          <Text style={{ fontSize: 26, fontWeight: '800', color: T.txt, letterSpacing: -0.5 }}>Atlas User</Text>
-          <Text style={{ fontSize: 13, color: T.mut, marginTop: 4 }}>Member since 2025</Text>
-          <View style={{ marginTop: 10, backgroundColor: T.accS, paddingHorizontal: 14, paddingVertical: 5, borderRadius: 20 }}>
-            <Text style={{ fontSize: 11, color: T.acc, fontWeight: '700', letterSpacing: 1 }}>PRO MEMBER</Text>
+    <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 100 }}>
+      <View style={{ paddingHorizontal: 20, paddingTop: 36 }}>
+
+        {/* Avatar + Name */}
+        <View style={{ alignItems: 'center', marginBottom: 32 }}>
+          <TouchableOpacity
+            onPress={function() { Alert.alert('Edit Profile', 'Customize your profile in the full version.'); }}
+            style={{ alignItems: 'center' }}
+          >
+            <View style={{ width: 96, height: 96, borderRadius: 48, backgroundColor: T.accS, borderWidth: 2, borderColor: T.acc, justifyContent: 'center', alignItems: 'center', marginBottom: 14 }}>
+              <Ionicons name="person-circle" size={64} color={T.acc} />
+            </View>
+          </TouchableOpacity>
+          <Text style={{ fontSize: 24, fontWeight: '800', color: T.txt, letterSpacing: -0.5 }}>Atlas User</Text>
+          <Text style={{ fontSize: 13, color: T.mut, marginTop: 3 }}>Member since 2025</Text>
+          <View style={{ marginTop: 10, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: T.accS, paddingHorizontal: 14, paddingVertical: 5, borderRadius: 20, borderWidth: 1, borderColor: T.acc }}>
+            <Ionicons name="star" size={11} color={T.acc} />
+            <Text style={{ fontSize: 10, color: T.acc, fontWeight: '800', letterSpacing: 1.5 }}>PRO MEMBER</Text>
           </View>
         </View>
 
-        <View style={{ flexDirection: 'row', marginBottom: 28 }}>
+        {/* Stat Cards */}
+        <View style={{ flexDirection: 'row', marginBottom: 28, gap: 10 }}>
           {STATS.map(function(s, i) {
             return (
-              <View key={i} style={{
-                flex: 1,
-                backgroundColor: T.surf,
-                borderRadius: 18,
-                padding: 16,
-                alignItems: 'center',
-                marginRight: i < STATS.length - 1 ? 10 : 0,
-                borderWidth: 1,
-                borderColor: 'rgba(255,255,255,0.04)',
-              }}>
-                <Text style={{ fontSize: 22, fontWeight: '800', color: T.acc }}>{s.value}</Text>
+              <View key={i} style={{ flex: 1, backgroundColor: T.surf, borderRadius: 18, padding: 14, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)' }}>
+                <Text style={{ fontSize: 20, fontWeight: '800', color: T.acc }}>{s.value}</Text>
                 <Text style={{ fontSize: 10, color: T.mut, marginTop: 4, textAlign: 'center', lineHeight: 14 }}>{s.label}</Text>
               </View>
             );
           })}
         </View>
 
+        {/* Glowing Status Card */}
+        <View style={{ backgroundColor: T.surf, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)', padding: 16, marginBottom: 20, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: T.pos, shadowColor: T.pos, shadowOpacity: 0.9, shadowRadius: 8, elevation: 4 }} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 13, fontWeight: '700', color: T.txt }}>Account Status</Text>
+            <Text style={{ fontSize: 10, color: T.mut, letterSpacing: 1, textTransform: 'uppercase', marginTop: 2 }}>Active — All systems running</Text>
+          </View>
+          <Ionicons name="shield-checkmark" size={20} color={T.acc} />
+        </View>
+
+        {/* Menu Rows */}
         {[
           { iconName: 'notifications-outline', label: 'Notifications', sub: '3 new alerts' },
           { iconName: 'shield-checkmark-outline', label: 'Privacy & Security', sub: 'All secure' },
@@ -458,11 +558,11 @@ function ProfileScreen() {
           { iconName: 'star-outline', label: 'Rate the App', sub: 'Share your feedback' },
         ].map(function(m, i) {
           return (
-            <TouchableOpacity key={i} style={{
-              flexDirection: 'row', alignItems: 'center',
-              backgroundColor: T.surf, borderRadius: 16, padding: 16, marginBottom: 10,
-              borderWidth: 1, borderColor: 'rgba(255,255,255,0.04)',
-            }}>
+            <TouchableOpacity
+              key={i}
+              onPress={function() { Alert.alert(m.label, m.sub + ' — available in the full version.'); }}
+              style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: T.surf, borderRadius: 16, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)' }}
+            >
               <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: T.surfH, justifyContent: 'center', alignItems: 'center', marginRight: 14 }}>
                 <Ionicons name={m.iconName} size={20} color={T.acc} />
               </View>
@@ -481,16 +581,30 @@ function ProfileScreen() {
 
 export default function App() {
   var tabs = [
-    { id: 'home', label: '${c.tabs[0]}', icon: '${c.tabIcons[0]}', iconActive: '${c.tabIcons[0].replace("-outline", "")}' },
-    { id: 'explore', label: '${c.tabs[1]}', icon: '${c.tabIcons[1]}', iconActive: '${c.tabIcons[1].replace("-outline", "")}' },
-    { id: 'profile', label: '${c.tabs[2]}', icon: '${c.tabIcons[2]}', iconActive: '${c.tabIcons[2].replace("-outline", "")}' },
+    { id: 'home', label: '${c.tabs[0]}', icon: '${c.tabIcons[0]}', iconActive: '${tab0Active}' },
+    { id: 'explore', label: '${c.tabs[1]}', icon: '${c.tabIcons[1]}', iconActive: '${tab1Active}' },
+    { id: 'profile', label: '${c.tabs[2]}', icon: '${c.tabIcons[2]}', iconActive: '${tab2Active}' },
   ];
+
   var _tab = useState('home');
   var tab = _tab[0];
   var setTab = _tab[1];
+
+  var _items = useState(INITIAL_ITEMS);
+  var items = _items[0];
+  var setItems = _items[1];
+
   var _checked = useState([]);
   var checked = _checked[0];
   var setChecked = _checked[1];
+
+  var _showModal = useState(false);
+  var showModal = _showModal[0];
+  var setShowModal = _showModal[1];
+
+  var _newText = useState('');
+  var newText = _newText[0];
+  var setNewText = _newText[1];
 
   function toggle(id) {
     setChecked(function(prev) {
@@ -502,49 +616,63 @@ export default function App() {
     <SafeAreaView style={{ flex: 1, backgroundColor: T.bg }}>
       <StatusBar style="light" />
 
+      {/* Header */}
       <View style={{
-        paddingHorizontal: 24, paddingTop: 14, paddingBottom: 10,
+        paddingHorizontal: 24, paddingTop: 14, paddingBottom: 12,
         flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-        borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.04)',
+        borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)',
       }}>
-        <Text style={{ fontSize: 22, fontWeight: '800', color: T.txt, letterSpacing: -0.5 }}>
+        <Text style={{ fontSize: 22, fontWeight: '800', color: T.acc, letterSpacing: -0.5 }}>
           ${safeName}
         </Text>
-        <View style={{ backgroundColor: T.accS, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20 }}>
-          <Text style={{ fontSize: 11, color: T.acc, fontWeight: '700', letterSpacing: 0.5 }}>PRO</Text>
-        </View>
+        <TouchableOpacity
+          onPress={function() { Alert.alert('Notifications', 'You have 3 new notifications.'); }}
+          style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: T.accS, borderWidth: 1, borderColor: T.acc, justifyContent: 'center', alignItems: 'center' }}
+        >
+          <Ionicons name="notifications" size={18} color={T.acc} />
+        </TouchableOpacity>
       </View>
 
       <View style={{ flex: 1 }}>
-        {tab === 'home' && <HomeScreen checked={checked} onToggle={toggle} />}
+        {tab === 'home' && <HomeScreen
+          items={items}
+          setItems={setItems}
+          checked={checked}
+          onToggle={toggle}
+          showModal={showModal}
+          setShowModal={setShowModal}
+          newText={newText}
+          setNewText={setNewText}
+        />}
         {tab === 'explore' && <ExploreScreen />}
         {tab === 'profile' && <ProfileScreen />}
       </View>
 
+      {/* Bottom Tab Bar */}
       <View style={{
         flexDirection: 'row',
         backgroundColor: T.surf,
-        paddingBottom: 20,
-        paddingTop: 8,
+        paddingBottom: 24,
+        paddingTop: 10,
         borderTopWidth: 1,
-        borderTopColor: 'rgba(255,255,255,0.05)',
+        borderTopColor: T.accS,
       }}>
         {tabs.map(function(t2) {
           var active = tab === t2.id;
           return (
             <TouchableOpacity
               key={t2.id}
-              style={{ flex: 1, alignItems: 'center', paddingVertical: 4 }}
+              style={{ flex: 1, alignItems: 'center', paddingVertical: 2 }}
               onPress={function() { setTab(t2.id); }}
             >
               <View style={{
-                width: 38, height: 38, borderRadius: 12,
+                width: 40, height: 40, borderRadius: 13,
                 backgroundColor: active ? T.accS : 'transparent',
                 justifyContent: 'center', alignItems: 'center', marginBottom: 2,
               }}>
                 <Ionicons name={active ? t2.iconActive : t2.icon} size={22} color={active ? T.acc : T.mut} />
               </View>
-              <Text style={{ fontSize: 11, fontWeight: active ? '700' : '500', color: active ? T.acc : T.mut }}>
+              <Text style={{ fontSize: 10, fontWeight: '700', color: active ? T.acc : T.mut, letterSpacing: 1, textTransform: 'uppercase' }}>
                 {t2.label}
               </Text>
             </TouchableOpacity>
