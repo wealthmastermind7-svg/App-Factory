@@ -268,11 +268,22 @@ export default function ProjectDetail() {
   const isError = project.runStatus === "error";
 
   const buildStatusColor: Record<string, string> = {
-    finished: "bg-green-500/15 text-green-600 dark:text-green-400",
-    building: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
-    queued: "bg-blue-500/15 text-blue-600 dark:text-blue-400",
-    errored: "bg-red-500/15 text-red-600 dark:text-red-400",
-    cancelled: "bg-muted text-muted-foreground",
+    FINISHED: "bg-green-500/15 text-green-600 dark:text-green-400",
+    IN_PROGRESS: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+    IN_QUEUE: "bg-blue-500/15 text-blue-600 dark:text-blue-400",
+    ERRORED: "bg-red-500/15 text-red-600 dark:text-red-400",
+    CANCELLED: "bg-muted text-muted-foreground",
+    NEW: "bg-blue-500/15 text-blue-600 dark:text-blue-400",
+    PENDING_CANCEL: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+  };
+
+  const buildStatusIcon: Record<string, string> = {
+    FINISHED: "✓",
+    IN_PROGRESS: "⟳",
+    IN_QUEUE: "⏳",
+    ERRORED: "✗",
+    CANCELLED: "⊘",
+    NEW: "⏳",
   };
 
   return (
@@ -611,26 +622,29 @@ export default function ProjectDetail() {
           </Card>
 
           {buildStatus && buildStatus.status !== "no_build" && (
-            <Card>
+            <Card data-testid="card-eas-build">
               <CardHeader className="px-4 pt-4 pb-2">
                 <CardTitle className="text-sm font-semibold flex items-center gap-2">
                   <Package className="h-4 w-4 text-primary" />
                   EAS Build
+                  {(buildStatus.status === "IN_QUEUE" || buildStatus.status === "IN_PROGRESS" || buildStatus.status === "NEW") && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary ml-auto" />
+                  )}
                 </CardTitle>
               </CardHeader>
               <CardContent className="px-4 pb-4 pt-0 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-muted-foreground">Status</span>
-                  <Badge variant="outline" className={`border-0 text-xs ${buildStatusColor[buildStatus.status] ?? "bg-muted text-muted-foreground"}`}>
-                    {buildStatus.status}
+                  <Badge variant="outline" className={`border-0 text-xs ${buildStatusColor[buildStatus.status] ?? "bg-muted text-muted-foreground"}`} data-testid="badge-build-status">
+                    {buildStatusIcon[buildStatus.status] ?? ""} {buildStatus.status.replace(/_/g, " ")}
                   </Badge>
                 </div>
                 {buildStatus.buildId && (
-                  <p className="text-[10px] text-muted-foreground font-mono break-all">{buildStatus.buildId}</p>
+                  <p className="text-[10px] text-muted-foreground font-mono break-all" data-testid="text-build-id">{buildStatus.buildId}</p>
                 )}
                 <div className="flex gap-2 flex-wrap">
                   {buildStatus.logsUrl && (
-                    <a href={buildStatus.logsUrl} target="_blank" rel="noopener noreferrer">
+                    <a href={buildStatus.logsUrl} target="_blank" rel="noopener noreferrer" data-testid="link-build-logs">
                       <Button size="sm" variant="outline" className="gap-1.5 text-xs h-7">
                         <ExternalLink className="h-3 w-3" />
                         Build Logs
@@ -638,7 +652,7 @@ export default function ProjectDetail() {
                     </a>
                   )}
                   {buildStatus.artifactUrl && (
-                    <a href={buildStatus.artifactUrl} target="_blank" rel="noopener noreferrer">
+                    <a href={buildStatus.artifactUrl} target="_blank" rel="noopener noreferrer" data-testid="link-download-ipa">
                       <Button size="sm" variant="outline" className="gap-1.5 text-xs h-7">
                         <ExternalLink className="h-3 w-3" />
                         Download IPA

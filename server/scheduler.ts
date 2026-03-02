@@ -1,6 +1,7 @@
 import { storage } from "./storage";
 import { runDiscovery } from "./discovery/scout";
 import { runAgent } from "./agents/engine";
+import { getEASBuildStatus } from "./integrations/eas";
 
 const MAX_PARALLEL = 5;
 const DISCOVERY_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
@@ -108,6 +109,48 @@ async function runHealthCheck(): Promise<void> {
             output: null,
           });
         }
+      }
+    }
+
+    // Poll EAS build status for projects in "building" phase
+    const buildingProjects = allProjects.filter(
+      (p) => p.phase === "building" && p.easBuildId && p.status === "active"
+    );
+
+    for (const p of buildingProjects) {
+      try {
+        const buildStatus = await getEASBuildStatus(p.easBuildId!);
+        if (!buildStatus) continue;
+
+        if (buildStatus.status === "FINISHED") {
+          console.log(`[Scheduler] EAS build FINISHED for "${p.name}" (${p.easBuildId}) — advancing to uploaded`);
+          await storage.updateProject(p.id, { phase: "uploaded", runStatus: "idle" });
+          await storage.createLog({
+            projectId: p.id,
+            agent: "Scheduler",
+            phase: "building",
+            message: `EAS build finished successfully${buildStatus.artifactUrl ? " — artifact ready" : ""}`,
+            level: "success",
+            output: buildStatus.artifactUrl
+              ? `Artifact URL: ${buildStatus.artifactUrl}\nLogs: ${buildStatus.logsUrl ?? "N/A"}`
+              : `Logs: ${buildStatus.logsUrl ?? "N/A"}`,
+          });
+        } else if (buildStatus.status === "ERRORED" || buildStatus.status === "CANCELLED") {
+          console.warn(`[Scheduler] EAS build ${buildStatus.status} for "${p.name}" — marking error`);
+          await storage.updateProject(p.id, { runStatus: "error" });
+          await storage.createLog({
+            projectId: p.id,
+            agent: "Scheduler",
+            phase: "building",
+            message: `EAS build ${buildStatus.status.toLowerCase()} — check EAS dashboard for details`,
+            level: "error",
+            output: buildStatus.logsUrl ? `EAS build logs: ${buildStatus.logsUrl}` : null,
+          });
+        } else {
+          console.log(`[Scheduler] EAS build status for "${p.name}": ${buildStatus.status}`);
+        }
+      } catch (err) {
+        console.error(`[Scheduler] Build status poll error for ${p.name}:`, err);
       }
     }
 

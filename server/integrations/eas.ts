@@ -4,6 +4,11 @@ import { execFile } from "child_process";
 import { promisify } from "util";
 import { mkdir, writeFile, rm, readFile } from "fs/promises";
 import path from "path";
+import {
+  ensureDistributionCertificate,
+  ensureProvisioningProfile,
+  ensureIosAppBuildCredentials,
+} from "./apple-credentials";
 
 const execFileAsync = promisify(execFile);
 const EAS_GRAPHQL = "https://api.expo.dev/graphql";
@@ -232,7 +237,6 @@ async function createAndUploadArchive(project: Project): Promise<string | null> 
       await writeFile(path.join(buildDir, filename), content, "utf8");
     }
 
-    // Archive the directory (project root at top level of tarball)
     await execFileAsync("tar", ["-czf", archivePath, "-C", buildDir, "."]);
     console.log(`[EAS] Archive created: ${archivePath}`);
 
@@ -276,44 +280,70 @@ async function createIosBuildJob(
   bucketKey: string,
   project: Project,
 ): Promise<string | null> {
-  try {
-    const data = await expoGraphQL<{
-      build: { createIosBuild: { id: string; status: string } };
-    }>(
-      `mutation CreateIosBuild($appId: ID!, $job: IosJobInput!, $metadata: BuildMetadataInput) {
-         build {
-           createIosBuild(appId: $appId, job: $job, metadata: $metadata) {
-             id status
-           }
-         }
-       }`,
-      {
-        appId,
-        job: {
-          type: "MANAGED",
-          projectArchive: { type: "GCS", bucketKey },
-          projectRootDirectory: ".",
-          distribution: "STORE",
-          buildType: "RELEASE",
-          buildProfile: "production",
-          builderEnvironment: { image: "latest" },
-        },
-        metadata: {
-          appName: project.name,
-          appIdentifier: project.bundleId,
-          buildProfile: "production",
-          workflow: "MANAGED",
-          distribution: "STORE",
-          appVersion: "1.0.0",
-          appBuildVersion: "1",
-          runWithNoWaitFlag: true,
-        },
-      }
-    );
+  const rawQuery = `mutation CreateIosBuild($appId: ID!, $job: IosJobInput!, $metadata: BuildMetadataInput) {
+     build {
+       createIosBuild(appId: $appId, job: $job, metadata: $metadata) {
+         id status
+       }
+     }
+   }`;
 
-    const build = data.build?.createIosBuild;
+  const variables = {
+    appId,
+    job: {
+      type: "MANAGED",
+      projectArchive: { type: "GCS", bucketKey },
+      projectRootDirectory: ".",
+      distribution: "STORE",
+      buildProfile: "production",
+      mode: "BUILD",
+    },
+    metadata: {
+      appName: project.name,
+      appIdentifier: project.bundleId,
+      buildProfile: "production",
+      workflow: "MANAGED",
+      distribution: "STORE",
+      appVersion: "1.0.0",
+      appBuildVersion: "1",
+      runWithNoWaitFlag: true,
+    },
+  };
+
+  try {
+    const response = await fetch(EAS_GRAPHQL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${EXPO_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ query: rawQuery, variables }),
+    });
+
+    const rawBody = await response.text();
+    let json: { data?: { build?: { createIosBuild?: { id: string; status: string } } }; errors?: { message: string }[] };
+
+    try {
+      json = JSON.parse(rawBody);
+    } catch {
+      console.error("[EAS] createIosBuild: non-JSON response:", rawBody.slice(0, 500));
+      return null;
+    }
+
+    if (json.errors?.length) {
+      console.error("[EAS] createIosBuild GraphQL errors:", json.errors.map((e) => e.message).join("; "));
+      console.error("[EAS] Full response:", rawBody.slice(0, 1000));
+      return null;
+    }
+
+    if (!response.ok) {
+      console.error(`[EAS] createIosBuild HTTP ${response.status}: ${rawBody.slice(0, 500)}`);
+      return null;
+    }
+
+    const build = json.data?.build?.createIosBuild;
     if (!build?.id) {
-      console.error("[EAS] createIosBuild returned no build ID");
+      console.error("[EAS] createIosBuild returned no build ID. Full response:", rawBody.slice(0, 1000));
       return null;
     }
 
@@ -323,6 +353,43 @@ async function createIosBuildJob(
     console.error("[EAS] createIosBuildJob error:", err);
     return null;
   }
+}
+
+// ── Apple credential setup before build ───────────────────────────────────
+
+async function setupAppleCredentials(
+  appId: string,
+  bundleId: string,
+  appName: string,
+): Promise<boolean> {
+  console.log(`[EAS] Setting up Apple credentials for ${bundleId}...`);
+
+  const certResult = await ensureDistributionCertificate();
+  if (!certResult) {
+    console.warn("[EAS] Could not set up distribution certificate — build may fail at signing");
+    return false;
+  }
+
+  const profileResult = await ensureProvisioningProfile(bundleId, appName);
+  if (!profileResult) {
+    console.warn("[EAS] Could not set up provisioning profile — build may fail at signing");
+    return false;
+  }
+
+  const linked = await ensureIosAppBuildCredentials(
+    appId,
+    profileResult.easAppIdentifierId,
+    certResult.easCertId,
+    profileResult.easProfileId,
+  );
+
+  if (!linked) {
+    console.warn("[EAS] Could not link build credentials — build may fail at signing");
+    return false;
+  }
+
+  console.log(`[EAS] Apple credentials ready for ${bundleId}`);
+  return true;
 }
 
 // ── Public API ─────────────────────────────────────────────────────────────
@@ -341,7 +408,10 @@ export async function triggerEASBuild(project: Project): Promise<string | null> 
       return null;
     }
 
-    // 2. Generate + upload the minimal React Native source
+    // 2. Auto-provision Apple signing credentials
+    await setupAppleCredentials(app.appId, project.bundleId ?? `com.atlas.${toExpoSlug(project.name)}`, project.name);
+
+    // 3. Generate + upload the minimal React Native source
     const bucketKey = await createAndUploadArchive(project);
     if (!bucketKey) {
       console.error("[EAS] Source upload failed — storing project link only");
@@ -349,7 +419,7 @@ export async function triggerEASBuild(project: Project): Promise<string | null> 
       return app.appId;
     }
 
-    // 3. Trigger the cloud build
+    // 4. Trigger the cloud build
     const buildId = await createIosBuildJob(app.appId, bucketKey, project);
     if (!buildId) {
       console.error("[EAS] Build creation failed — storing project link only");
@@ -357,7 +427,7 @@ export async function triggerEASBuild(project: Project): Promise<string | null> 
       return app.appId;
     }
 
-    // 4. Store the real build ID
+    // 5. Store the real build ID
     await storage.updateProject(project.id, { easBuildId: buildId });
 
     const buildUrl = `https://expo.dev/accounts/${app.accountName}/projects/${toExpoSlug(project.name)}/builds/${buildId}`;
