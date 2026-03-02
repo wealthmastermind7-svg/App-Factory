@@ -17,6 +17,7 @@ export const projects = pgTable("projects", {
   category: text("category"),
   runStatus: text("run_status").notNull().default("idle"),
   easBuildId: text("eas_build_id"),
+  snackUrl: text("snack_url"),
   autopilot: boolean("autopilot").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),

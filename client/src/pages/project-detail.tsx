@@ -20,13 +20,14 @@ import { PHASES } from "@shared/schema";
 import {
   ArrowLeft, Skull, Star, Users, TrendingUp,
   DollarSign, Shield, Upload, ChevronRight, Package, Trash2,
-  Loader2, RefreshCw, ChevronDown, ChevronUp, Zap, ExternalLink
+  Loader2, RefreshCw, ChevronDown, ChevronUp, Zap, ExternalLink, Smartphone
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer
 } from "recharts";
 import { formatDistanceToNow } from "date-fns";
+import { QRCodeSVG } from "qrcode.react";
 
 const agentColors: Record<string, string> = {
   OrionResearch: "text-blue-500",
@@ -511,6 +512,38 @@ export default function ProjectDetail() {
         </Card>
 
         <div className="space-y-4">
+          {project.snackUrl && (
+            <Card data-testid="card-expo-preview">
+              <CardHeader className="px-4 pt-4 pb-2">
+                <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                  <Smartphone className="h-4 w-4 text-primary" />
+                  Expo Go Preview
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="px-4 pb-4 pt-0">
+                <div className="flex flex-col items-center gap-3">
+                  <div className="p-3 bg-white rounded-lg border border-border shadow-sm" data-testid="qr-code-container">
+                    <QRCodeSVG
+                      value={project.snackUrl}
+                      size={160}
+                      level="M"
+                      includeMargin={false}
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground text-center">
+                    Scan with <strong>Expo Go</strong> app to preview instantly
+                  </p>
+                  <a href={project.snackUrl} target="_blank" rel="noopener noreferrer" className="w-full" data-testid="link-open-snack">
+                    <Button size="sm" variant="outline" className="gap-1.5 w-full text-xs">
+                      <ExternalLink className="h-3 w-3" />
+                      Open in Expo Snack
+                    </Button>
+                  </a>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           {metrics && (
             <Card>
               <CardHeader className="px-4 pt-4 pb-2">

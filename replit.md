@@ -55,6 +55,16 @@ File: `server/agents/engine.ts`
 10. `EchoPromo` — promotional copy
 11. `PulseMarketing` — marketing strategy
 
+### Expo Snack Preview — Instant QR Codes
+File: `server/integrations/snack.ts`
+
+Generates an instant Expo Go preview URL for every project (no API key or build needed):
+- Builds a `https://snack.expo.dev/?platform=ios&name=...&code=...` URL with the app source code embedded as query parameters
+- Stored in `projects.snackUrl` (column: `snack_url`)
+- **Backfill**: On server startup (10s delay), all projects without a `snackUrl` get one automatically (1.5s rate limit)
+- **Pipeline hook**: Fires at the `ready_for_eas` phase before the EAS build begins
+- **UI**: Project detail page shows an "Expo Go Preview" card with a 160×160 QR code (rendered by `qrcode.react`) and an "Open in Expo Snack" link
+
 ### EAS Integration — Real Cloud Builds
 File: `server/integrations/eas.ts`
 
@@ -85,7 +95,7 @@ File: `shared/schema.ts`
 
 | Table | Key columns |
 |-------|-------------|
-| `projects` | id, name, slug, bundleId, phase, status, qualityScore, autopilot, runStatus, easBuildId |
+| `projects` | id, name, slug, bundleId, phase, status, qualityScore, autopilot, runStatus, easBuildId, snackUrl |
 | `app_ideas` | id, title, description, category, status, score, source, rawContext |
 | `agent_logs` | id, projectId, agent, phase, message, level, output |
 | `project_metrics` | projectId, installs, revenue, trialConversion, retentionDay1/7 |

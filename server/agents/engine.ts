@@ -1,6 +1,7 @@
 import { storage } from "../storage";
 import { getAgentPrompt } from "./prompts";
 import { triggerEASBuild } from "../integrations/eas";
+import { publishToSnack } from "../integrations/snack";
 import { syncRevenueCatMetrics, createRevenueCatApp } from "../integrations/revenuecat";
 import { uploadASCMetadata, findOrCreateASCApp } from "../integrations/asc";
 import type { Project } from "@shared/schema";
@@ -150,6 +151,21 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
       await storage.updateProject(project.id, { runStatus: "idle" });
       const freshProject = await storage.getProjectById(project.id);
       if (freshProject) {
+        // Publish to Expo Snack for instant Expo Go QR preview
+        const snackUrl = await publishToSnack(freshProject);
+        if (snackUrl) {
+          await storage.updateProject(project.id, { snackUrl });
+          await storage.createLog({
+            projectId: project.id,
+            agent: "VulcanExpoBuilder",
+            phase: "ready_for_eas",
+            message: `Expo Go preview ready — scan QR code to test instantly`,
+            level: "success",
+            output: snackUrl,
+          });
+        }
+
+        // Trigger native EAS cloud build
         const buildId = await triggerEASBuild(freshProject);
         if (buildId) {
           await storage.createLog({

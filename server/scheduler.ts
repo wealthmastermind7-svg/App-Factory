@@ -2,6 +2,7 @@ import { storage } from "./storage";
 import { runDiscovery } from "./discovery/scout";
 import { runAgent } from "./agents/engine";
 import { getEASBuildStatus } from "./integrations/eas";
+import { publishToSnack } from "./integrations/snack";
 
 const MAX_PARALLEL = 5;
 const DISCOVERY_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
@@ -195,8 +196,56 @@ export function getSchedulerStatus() {
   };
 }
 
+async function backfillSnackPreviews(): Promise<void> {
+  try {
+    const allProjects = await storage.getProjects();
+    const needsSnack = allProjects.filter(
+      (p) => !p.snackUrl && p.status !== "killed"
+    );
+
+    if (needsSnack.length === 0) {
+      console.log("[Scheduler] Snack backfill: all projects already have previews");
+      return;
+    }
+
+    console.log(`[Scheduler] Snack backfill: publishing ${needsSnack.length} projects to Expo Snack...`);
+
+    for (const p of needsSnack) {
+      try {
+        const snackUrl = await publishToSnack(p);
+        if (snackUrl) {
+          await storage.updateProject(p.id, { snackUrl });
+          await storage.createLog({
+            projectId: p.id,
+            agent: "Scheduler",
+            phase: p.phase,
+            message: `Expo Go preview ready — scan QR code to test instantly`,
+            level: "success",
+            output: snackUrl,
+          });
+        }
+      } catch (err) {
+        console.error(`[Scheduler] Snack backfill error for ${p.name}:`, err);
+      }
+      // Rate limit: 1 per 1.5 seconds
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+
+    console.log("[Scheduler] Snack backfill complete");
+  } catch (err) {
+    console.error("[Scheduler] Snack backfill failed:", err);
+  }
+}
+
 export function startScheduler(): void {
   console.log("[Scheduler] Starting Atlas autonomous factory scheduler...");
+
+  // Backfill Snack previews for existing projects after 10s
+  setTimeout(() => {
+    backfillSnackPreviews().catch((err) =>
+      console.error("[Scheduler] Snack backfill failed:", err)
+    );
+  }, 10_000);
 
   // Initial discovery after 30s to let server settle
   setTimeout(() => {
