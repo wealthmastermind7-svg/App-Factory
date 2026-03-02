@@ -328,17 +328,17 @@ export function generatePremiumAppCode(project: AppProject): string {
   const tab1Active = c.tabIcons[1].replace("-outline", "");
   const tab2Active = c.tabIcons[2].replace("-outline", "");
 
-  const barHeights = [32, 56, 44, 70, 60, 80, 48];
-
-  return `import { useState } from 'react';
+  return `import { useState, useEffect, useRef } from 'react';
 import {
   View, Text, TouchableOpacity,
-  ScrollView, SafeAreaView, Modal, TextInput, Alert, Dimensions,
+  ScrollView, SafeAreaView, Modal, TextInput, Alert, Dimensions, Animated,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle } from 'react-native-svg';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Haptics from 'expo-haptics';
 
 var SCREEN_W = Dimensions.get('window').width;
 
@@ -358,7 +358,6 @@ var T = {
 var INITIAL_ITEMS = ${itemsJson};
 var EXPLORE = ${exploreJson};
 var STATS = ${statsJson};
-var BAR_HEIGHTS = ${JSON.stringify(barHeights)};
 
 function HomeScreen(props) {
   var items = props.items;
@@ -369,9 +368,16 @@ function HomeScreen(props) {
   var setShowModal = props.setShowModal;
   var newText = props.newText;
   var setNewText = props.setNewText;
+  var history = props.history;
+  var streakCount = props.streakCount;
+  var scaleAnim = props.scaleAnim;
+
+  function onCtaPressIn() { Animated.spring(scaleAnim, { toValue: 0.96, useNativeDriver: true }).start(); }
+  function onCtaPressOut() { Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true }).start(); }
 
   function saveItem() {
     if (newText.trim()) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       var defaultItem = INITIAL_ITEMS[0];
       setItems(items.concat([{
         id: String(Date.now()),
@@ -384,6 +390,8 @@ function HomeScreen(props) {
       setShowModal(false);
     }
   }
+
+  var maxH = Math.max.apply(null, history.concat([1]));
 
   return (
     <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 100 }}>
@@ -399,7 +407,7 @@ function HomeScreen(props) {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 40 }}>
             <Ionicons name="${c.heroIconName}" size={36} color={T.acc} />
             <Text style={{ fontSize: 72, fontWeight: '800', color: T.txt, letterSpacing: -3, lineHeight: 80 }}>
-              {checked.filter(function(id) { return items.map(function(i) { return i.id; }).indexOf(id) !== -1; }).length || '${c.heroNum}'}
+              {streakCount || checked.filter(function(id) { return items.map(function(i) { return i.id; }).indexOf(id) !== -1; }).length || 0}
             </Text>
           </View>
         </View>
@@ -410,31 +418,36 @@ function HomeScreen(props) {
         </View>
       </View>
 
-      {/* Forecast / Chart Card */}
+      {/* 7-Day History Chart Card */}
       <LinearGradient
         colors={[T.surfH, T.bg]}
         style={{ marginHorizontal: 20, marginTop: 24, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)', padding: 20, height: 120, overflow: 'hidden' }}
       >
         <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
-          {BAR_HEIGHTS.map(function(h, idx) {
+          {history.map(function(h, idx) {
+            var px = Math.max(12, Math.round((h / maxH) * 88));
             return (
-              <View key={idx} style={{ flex: 1, height: h, borderRadius: 4, backgroundColor: T.acc, opacity: 0.15 + idx * 0.12 }} />
+              <View key={idx} style={{ flex: 1, height: px, borderRadius: 4, backgroundColor: T.acc, opacity: 0.15 + idx * 0.12 }} />
             );
           })}
         </View>
-        <Text style={{ fontSize: 10, color: T.mut, letterSpacing: 2.5, textTransform: 'uppercase', fontWeight: '800' }}>7-DAY OVERVIEW</Text>
+        <Text style={{ fontSize: 10, color: T.mut, letterSpacing: 2.5, textTransform: 'uppercase', fontWeight: '800' }}>7-DAY HISTORY</Text>
         <Text style={{ fontSize: 13, color: T.txt, fontStyle: 'italic', marginTop: 4 }}>${c.itemsLabel}</Text>
       </LinearGradient>
 
-      {/* Action Buttons */}
-      <View style={{ flexDirection: 'row', marginHorizontal: 20, marginTop: 20, gap: 10 }}>
-        <TouchableOpacity
-          onPress={function() { setShowModal(true); }}
-          style={{ flex: 1, backgroundColor: T.acc, borderRadius: 14, height: 52, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}
-        >
-          <Ionicons name="add" size={18} color="#000" />
-          <Text style={{ fontSize: 14, fontWeight: '800', color: '#000', letterSpacing: 0.5 }}>Add New</Text>
-        </TouchableOpacity>
+      {/* Primary CTA Button */}
+      <View style={{ marginHorizontal: 20, marginTop: 20, flexDirection: 'row', gap: 10 }}>
+        <Animated.View style={{ flex: 1, transform: [{ scale: scaleAnim }] }}>
+          <TouchableOpacity
+            onPress={function() { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); setShowModal(true); }}
+            onPressIn={onCtaPressIn}
+            onPressOut={onCtaPressOut}
+            style={{ backgroundColor: T.acc, borderRadius: 14, height: 52, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}
+          >
+            <Ionicons name="add" size={18} color="#000" />
+            <Text style={{ fontSize: 14, fontWeight: '800', color: '#000', letterSpacing: 0.5 }}>Add New</Text>
+          </TouchableOpacity>
+        </Animated.View>
         <TouchableOpacity
           onPress={function() { Alert.alert('All Items', 'You have ' + items.length + ' items total.'); }}
           style={{ flex: 1, backgroundColor: T.surf, borderRadius: 14, height: 52, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)' }}
@@ -443,12 +456,22 @@ function HomeScreen(props) {
         </TouchableOpacity>
       </View>
 
-      {/* Items List */}
+      {/* Items List or Empty State */}
       <View style={{ paddingHorizontal: 20, marginTop: 24 }}>
         <Text style={{ fontSize: 10, color: T.mut, letterSpacing: 2.5, textTransform: 'uppercase', fontWeight: '800', marginBottom: 14 }}>
           ${c.itemsLabel.toUpperCase()}
         </Text>
-        {items.map(function(item) {
+        {items.length === 0 ? (
+          <View style={{ alignItems: 'center', paddingVertical: 40, paddingHorizontal: 16 }}>
+            <View style={{ width: 80, height: 80, borderRadius: 40, backgroundColor: T.accS, justifyContent: 'center', alignItems: 'center', marginBottom: 16 }}>
+              <Ionicons name="add-circle-outline" size={40} color={T.acc} />
+            </View>
+            <Text style={{ fontSize: 18, fontWeight: '800', color: T.txt, marginBottom: 8 }}>Nothing here yet</Text>
+            <Text style={{ fontSize: 13, color: T.mut, textAlign: 'center', lineHeight: 20, marginBottom: 24 }}>
+              Tap "Add New" above to start tracking
+            </Text>
+          </View>
+        ) : items.map(function(item) {
           var active = checked.indexOf(item.id) !== -1;
           return (
             <TouchableOpacity
@@ -476,7 +499,7 @@ function HomeScreen(props) {
                 {item.value}
               </Text>
               <TouchableOpacity
-                onPress={function() { setItems(items.filter(function(i) { return i.id !== item.id; })); }}
+                onPress={function() { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setItems(items.filter(function(i) { return i.id !== item.id; })); }}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
                 <Ionicons name="trash-outline" size={15} color={T.mut} />
@@ -669,9 +692,56 @@ export default function App() {
   var newText = _newText[0];
   var setNewText = _newText[1];
 
+  var _completedDates = useState([]);
+  var completedDates = _completedDates[0];
+  var setCompletedDates = _completedDates[1];
+
+  var _streakCount = useState(0);
+  var streakCount = _streakCount[0];
+  var setStreakCount = _streakCount[1];
+
+  var _history = useState([20, 35, 28, 55, 42, 68, 35]);
+  var history = _history[0];
+  var setHistory = _history[1];
+
+  var scaleAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(function() {
+    AsyncStorage.getItem('@atlas_items').then(function(v) { if (v) setItems(JSON.parse(v)); });
+    AsyncStorage.getItem('@atlas_dates').then(function(v) { if (v) setCompletedDates(JSON.parse(v)); });
+    AsyncStorage.getItem('@atlas_history').then(function(v) { if (v) setHistory(JSON.parse(v)); });
+  }, []);
+
+  useEffect(function() {
+    AsyncStorage.setItem('@atlas_items', JSON.stringify(items));
+  }, [items]);
+
+  useEffect(function() {
+    AsyncStorage.setItem('@atlas_dates', JSON.stringify(completedDates));
+    var streak = 0;
+    var d = new Date();
+    while (true) {
+      var k = d.toISOString().split('T')[0];
+      if (completedDates.indexOf(k) === -1) break;
+      streak++;
+      d.setDate(d.getDate() - 1);
+    }
+    setStreakCount(streak);
+  }, [completedDates]);
+
   function toggle(id) {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setChecked(function(prev) {
       return prev.indexOf(id) !== -1 ? prev.filter(function(x) { return x !== id; }) : prev.concat([id]);
+    });
+    var today = new Date().toISOString().split('T')[0];
+    if (completedDates.indexOf(today) === -1) {
+      setCompletedDates(function(prev) { return prev.concat([today]); });
+    }
+    setHistory(function(prev) {
+      var h = prev.slice(1).concat([prev[prev.length - 1] + 1]);
+      AsyncStorage.setItem('@atlas_history', JSON.stringify(h));
+      return h;
     });
   }
 
@@ -706,6 +776,9 @@ export default function App() {
           setShowModal={setShowModal}
           newText={newText}
           setNewText={setNewText}
+          history={history}
+          streakCount={streakCount}
+          scaleAnim={scaleAnim}
         />}
         {tab === 'explore' && <ExploreScreen />}
         {tab === 'profile' && <ProfileScreen />}

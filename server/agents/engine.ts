@@ -256,12 +256,14 @@ ${blueprint}
 REQUIREMENTS:
 
 1. IMPORTS — use exactly these:
-   import { useState } from 'react';
-   import { View, Text, TouchableOpacity, ScrollView, SafeAreaView, Modal, TextInput, Alert, Dimensions } from 'react-native';
+   import { useState, useEffect, useRef } from 'react';
+   import { View, Text, TouchableOpacity, ScrollView, SafeAreaView, Modal, TextInput, Alert, Dimensions, Animated } from 'react-native';
    import { StatusBar } from 'expo-status-bar';
    import { Ionicons } from '@expo/vector-icons';
    import { LinearGradient } from 'expo-linear-gradient';
    import Svg, { Circle } from 'react-native-svg';
+   import AsyncStorage from '@react-native-async-storage/async-storage';
+   import * as Haptics from 'expo-haptics';
 
 2. THREE TABS matching the blueprint above. Name them appropriately for the category. Keep a bottom tab bar with Ionicons icons (outline for inactive, filled for active).
 
@@ -308,10 +310,66 @@ REQUIREMENTS:
    - var _items = useState(INITIAL_ITEMS); var items = _items[0]; var setItems = _items[1];
    - var _showModal = useState(false); var showModal = _showModal[0]; var setShowModal = _showModal[1];
    - var _newText = useState(''); var newText = _newText[0]; var setNewText = _newText[1];
-   - saveItem function: if (newText.trim()) { setItems(items.concat([{id:String(Date.now()), ...defaults, label:newText}])); setNewText(''); setShowModal(false); }
+   - var _completedDates = useState([]); var completedDates = _completedDates[0]; var setCompletedDates = _completedDates[1];
+   - var _streakCount = useState(0); var streakCount = _streakCount[0]; var setStreakCount = _streakCount[1];
+   - var _history = useState([20,35,28,55,42,68,35]); var history = _history[0]; var setHistory = _history[1];
+   - var scaleAnim = useRef(new Animated.Value(1)).current;
+   - saveItem function: if (newText.trim()) { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); setItems(items.concat([{id:String(Date.now()), ...defaults, label:newText}])); setNewText(''); setShowModal(false); }
+   - useEffect and useRef hooks are allowed alongside var pattern
    - Use @expo/vector-icons for icons, expo-linear-gradient for gradient cards/overlays, react-native-svg for circular progress rings. No other external libraries.
 
-Output ONLY the complete App.tsx source code starting with "import { useState }".`;
+6. DATA PERSISTENCE — all mutable state must survive reload:
+   a) On App mount, load stored state:
+      useEffect(function() {
+        AsyncStorage.getItem('@items').then(function(v){ if(v) setItems(JSON.parse(v)); });
+        AsyncStorage.getItem('@completedDates').then(function(v){ if(v) setCompletedDates(JSON.parse(v)); });
+        AsyncStorage.getItem('@history').then(function(v){ if(v) setHistory(JSON.parse(v)); });
+      }, []);
+   b) Save items whenever they change:
+      useEffect(function(){ AsyncStorage.setItem('@items', JSON.stringify(items)); }, [items]);
+   c) Save completedDates and recompute streak whenever they change:
+      useEffect(function(){
+        AsyncStorage.setItem('@completedDates', JSON.stringify(completedDates));
+        var streak=0; var d=new Date();
+        while(true){ var k=d.toISOString().split('T')[0]; if(completedDates.indexOf(k)===-1) break; streak++; d.setDate(d.getDate()-1); }
+        setStreakCount(streak);
+      }, [completedDates]);
+   d) On primary action (toggle/complete/add): append today's ISO date string to completedDates if not already present;
+      also shift history left and increment last value: setHistory(function(prev){ var h=prev.slice(1).concat([prev[6]+1]); AsyncStorage.setItem('@history',JSON.stringify(h)); return h; });
+
+7. HAPTICS — every meaningful touch fires haptic feedback:
+   - Item toggle / complete: Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
+   - Delete item: Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
+   - Primary CTA button (open modal): Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy)
+   - Modal save: Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+
+8. PRESS ANIMATIONS — scale spring feedback on primary CTA button:
+   var scaleAnim = useRef(new Animated.Value(1)).current;
+   function onCtaPressIn(){ Animated.spring(scaleAnim, {toValue:0.96, useNativeDriver:true}).start(); }
+   function onCtaPressOut(){ Animated.spring(scaleAnim, {toValue:1, useNativeDriver:true}).start(); }
+   Wrap the primary "Add New" CTA in: <Animated.View style={{transform:[{scale:scaleAnim}]}}> ... </Animated.View>
+   Add onPressIn={onCtaPressIn} onPressOut={onCtaPressOut} to the inner TouchableOpacity.
+
+9. EMPTY STATE — when items.length === 0, show this instead of an empty items list:
+   <View style={{alignItems:'center',paddingVertical:48,paddingHorizontal:32}}>
+     <View style={{width:80,height:80,borderRadius:40,backgroundColor:T.accS,justifyContent:'center',alignItems:'center',marginBottom:16}}>
+       <Ionicons name="add-circle-outline" size={40} color={T.acc}/>
+     </View>
+     <Text style={{fontSize:18,fontWeight:'800',color:T.txt,marginBottom:8}}>Nothing here yet</Text>
+     <Text style={{fontSize:13,color:T.mut,textAlign:'center',lineHeight:20,marginBottom:24}}>Tap below to add your first item and start tracking</Text>
+     <Animated.View style={{transform:[{scale:scaleAnim}]}}>
+       <TouchableOpacity onPress={function(){Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);setShowModal(true);}} onPressIn={onCtaPressIn} onPressOut={onCtaPressOut} style={{backgroundColor:T.acc,borderRadius:14,paddingHorizontal:24,paddingVertical:14,flexDirection:'row',alignItems:'center',gap:8}}>
+         <Ionicons name="add" size={18} color="#000"/>
+         <Text style={{fontSize:14,fontWeight:'800',color:'#000'}}>Add First Item</Text>
+       </TouchableOpacity>
+     </Animated.View>
+   </View>
+
+10. HERO METRIC: Show streakCount state (real date-based streak) as the hero number.
+    BAR CHART: Use history state array for bar heights — dynamic, not hardcoded:
+    {history.map(function(h,idx){ var maxH=Math.max.apply(null,history.concat([1])); var px=Math.max(12,Math.round((h/maxH)*88)); return (<View key={idx} style={{flex:1,height:px,borderRadius:4,backgroundColor:T.acc,opacity:0.15+idx*0.12}}/>); })}
+
+Output ONLY the complete App.tsx source code starting with "import { useState, useEffect, useRef }".`;
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 120_000);

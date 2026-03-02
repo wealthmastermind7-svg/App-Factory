@@ -41,6 +41,8 @@ export async function publishToSnack(project: Project, appCode?: string): Promis
             "@expo/vector-icons": "^14.0.0",
             "expo-linear-gradient": "~14.0.2",
             "react-native-svg": "~15.8.0",
+            "@react-native-async-storage/async-storage": "^1.23.1",
+            "expo-haptics": "~14.0.1",
           },
         }),
       });
@@ -76,6 +78,8 @@ export async function publishToSnack(project: Project, appCode?: string): Promis
         "@expo/vector-icons": "^14.0.0",
         "expo-linear-gradient": "~14.0.2",
         "react-native-svg": "~15.8.0",
+        "@react-native-async-storage/async-storage": "^1.23.1",
+        "expo-haptics": "~14.0.1",
       }),
       code,
     });
