@@ -296,18 +296,16 @@ export function getSchedulerStatus() {
 async function backfillSnackPreviews(): Promise<void> {
   try {
     const allProjects = await storage.getProjects();
-    const needsSnack = allProjects.filter(
-      (p) => !p.snackUrl && p.status !== "killed"
-    );
+    const toUpdate = allProjects.filter((p) => p.status !== "killed");
 
-    if (needsSnack.length === 0) {
-      console.log("[Scheduler] Snack backfill: all projects already have previews");
+    if (toUpdate.length === 0) {
+      console.log("[Scheduler] Snack backfill: no active projects");
       return;
     }
 
-    console.log(`[Scheduler] Snack backfill: publishing ${needsSnack.length} projects to Expo Snack...`);
+    console.log(`[Scheduler] Snack backfill: regenerating ${toUpdate.length} premium previews...`);
 
-    for (const p of needsSnack) {
+    for (const p of toUpdate) {
       try {
         const snackUrl = await publishToSnack(p);
         if (snackUrl) {
@@ -316,7 +314,7 @@ async function backfillSnackPreviews(): Promise<void> {
             projectId: p.id,
             agent: "Scheduler",
             phase: p.phase,
-            message: `Expo Go preview ready — scan QR code to test instantly`,
+            message: `Premium Expo Go preview ready — scan QR code to test instantly`,
             level: "success",
             output: snackUrl,
           });
@@ -324,7 +322,7 @@ async function backfillSnackPreviews(): Promise<void> {
       } catch (err) {
         console.error(`[Scheduler] Snack backfill error for ${p.name}:`, err);
       }
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await new Promise((resolve) => setTimeout(resolve, 100));
     }
 
     console.log("[Scheduler] Snack backfill complete");

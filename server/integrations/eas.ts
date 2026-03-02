@@ -1,5 +1,6 @@
 import type { Project } from "@shared/schema";
 import { storage } from "../storage";
+import { generatePremiumAppCode } from "./app-template";
 import { execFile } from "child_process";
 import { promisify } from "util";
 import { mkdir, writeFile, rm, readFile } from "fs/promises";
@@ -146,7 +147,7 @@ async function findOrCreateExpoApp(project: Project): Promise<{ appId: string; f
 
 // ── Source code generation ─────────────────────────────────────────────────
 
-function generateExpoTemplate(project: Project, expoProjectId: string, isHeroTrack: boolean): Record<string, string> {
+function generateExpoTemplate(project: Project, expoProjectId: string, isHeroTrack: boolean, appCode?: string): Record<string, string> {
   const slug = toExpoSlug(project.name);
   const appName = project.name;
   const description = (project.description ?? "Coming soon").slice(0, 150);
@@ -261,30 +262,7 @@ function generateExpoTemplate(project: Project, expoProjectId: string, isHeroTra
 
     ".eas/workflows/ios-appstore.yml": workflowYaml,
 
-    "App.tsx": [
-      `import { View, Text, StyleSheet, StatusBar } from 'react-native';`,
-      `export default function App() {`,
-      `  return (`,
-      `    <View style={styles.container}>`,
-      `      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />`,
-      `      <View style={styles.content}>`,
-      `        <Text style={styles.emoji}>🚀</Text>`,
-      `        <Text style={styles.title}>${appName.replace(/'/g, "\\'")}</Text>`,
-      `        <Text style={styles.subtitle}>${description.replace(/'/g, "\\'")}</Text>`,
-      `        <Text style={styles.tag}>Built by Atlas Factory</Text>`,
-      `      </View>`,
-      `    </View>`,
-      `  );`,
-      `}`,
-      `const styles = StyleSheet.create({`,
-      `  container: { flex: 1, backgroundColor: '#ffffff' },`,
-      `  content: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32 },`,
-      `  emoji: { fontSize: 64, marginBottom: 16 },`,
-      `  title: { fontSize: 28, fontWeight: '800', color: '#1a1a1a', textAlign: 'center', marginBottom: 12 },`,
-      `  subtitle: { fontSize: 15, color: '#6b7280', textAlign: 'center', lineHeight: 22, marginBottom: 24 },`,
-      `  tag: { fontSize: 11, color: '#d1d5db', letterSpacing: 1 },`,
-      `});`,
-    ].join("\n"),
+    "App.tsx": appCode ?? generatePremiumAppCode(project),
 
     "tsconfig.json": JSON.stringify({
       extends: "expo/tsconfig.base",
@@ -302,12 +280,12 @@ function generateExpoTemplate(project: Project, expoProjectId: string, isHeroTra
 
 // ── Write source files to temp dir ────────────────────────────────────────
 
-async function writeBuildFiles(project: Project, expoProjectId: string, isHeroTrack: boolean): Promise<string | null> {
+async function writeBuildFiles(project: Project, expoProjectId: string, isHeroTrack: boolean, appCode?: string): Promise<string | null> {
   const buildDir = `/tmp/atlas-builds/${project.id}`;
 
   try {
     await mkdir(buildDir, { recursive: true });
-    const files = generateExpoTemplate(project, expoProjectId, isHeroTrack);
+    const files = generateExpoTemplate(project, expoProjectId, isHeroTrack, appCode);
 
     for (const [filename, content] of Object.entries(files)) {
       const filePath = path.join(buildDir, filename);
@@ -681,7 +659,7 @@ export async function getEASSubmissionStatus(submissionId: string): Promise<{
 
 // ── Public API ─────────────────────────────────────────────────────────────
 
-export async function triggerEASBuild(project: Project): Promise<{ buildId: string | null; buildDir?: string }> {
+export async function triggerEASBuild(project: Project, appCode?: string): Promise<{ buildId: string | null; buildDir?: string }> {
   if (!EXPO_TOKEN) {
     console.warn("[EAS] EXPO_TOKEN not set — skipping");
     return { buildId: null };
@@ -696,7 +674,7 @@ export async function triggerEASBuild(project: Project): Promise<{ buildId: stri
       return { buildId: null };
     }
 
-    const buildDir = await writeBuildFiles(project, app.appId, isHeroTrack);
+    const buildDir = await writeBuildFiles(project, app.appId, isHeroTrack, appCode);
     if (!buildDir) {
       console.error("[EAS] Failed to write build files");
       return { buildId: null };
