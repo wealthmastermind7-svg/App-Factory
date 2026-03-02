@@ -20,7 +20,7 @@ building → uploaded
 ### KimiScout — Discovery Engine
 File: `server/discovery/scout.ts`
 
-- Uses Moonshot `moonshot-v1-128k` with the built-in `$web_search` tool
+- Uses Moonshot `moonshot-v1-128k` with the built-in `$web_search` tool (web-search agents)
 - Autonomously browses Reddit (r/AppIdeas, r/startups, r/entrepreneur), App Store trending, and Product Hunt
 - Runs a multi-turn tool use loop — Moonshot calls its own web search, returns results, continues until JSON output is produced
 - Each idea includes: `title`, `description`, `category`, `source`, `score` (0–10), `rawContext`
@@ -42,18 +42,24 @@ File: `server/scheduler.ts`
 ### Agent Engine
 File: `server/agents/engine.ts`
 
-11 AI agents powered by `moonshot-v1-8k`:
-1. `OrionResearch` — market research
-2. `VegaValidation` — idea validation
-3. `TitanFeasibility` — technical feasibility
-4. `NovaPRD` — product requirements
-5. `VulcanExpoBuilder` — Expo/React Native code generation
-6. `AegisReviewer` — code review
-7. `SentinelQuality` — quality gate (score/kill)
-8. `GlyphAssets` — icon/splash asset specs
-9. `MercuryASO` — App Store metadata
-10. `EchoPromo` — promotional copy
-11. `PulseMarketing` — marketing strategy
+11 AI agents across three model tiers:
+
+**Code generation** (`kimi-k2-0905-preview`, 8192 tokens):
+- `VulcanExpoBuilder` — React Native/Expo app code generation (build phase)
+
+**Research/web search** (`moonshot-v1-128k` with `$web_search` tool):
+- `OrionResearch` — market research
+- `VegaValidation` — idea validation
+- `TitanFeasibility` — technical feasibility
+- `NovaPRD` — product requirements
+- `AegisReviewer` — code review
+- `SentinelQuality` — quality gate (score/kill)
+
+**Lightweight analysis** (`moonshot-v1-8k`, 4096 tokens):
+- `GlyphAssets` — icon/splash asset specs
+- `MercuryASO` — App Store metadata
+- `EchoPromo` — promotional copy
+- `PulseMarketing` — marketing strategy
 
 ### Expo Snack Preview — Instant QR Codes
 File: `server/integrations/snack.ts`
