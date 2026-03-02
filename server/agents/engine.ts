@@ -134,20 +134,20 @@ Output ONLY the complete App.tsx source code starting with "import { useState }"
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "kimi-for-coding",
+        model: "moonshot-v1-128k",
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
         ],
         temperature: 0.25,
-        max_tokens: 4096,
+        max_tokens: 8192,
       }),
     });
     clearTimeout(timeoutId);
 
     if (!response.ok) {
       const errText = await response.text();
-      console.error(`[Engine] kimi-for-coding codegen error ${response.status}: ${errText}`);
+      console.error(`[Engine] moonshot codegen error ${response.status}: ${errText}`);
       return null;
     }
 
@@ -157,16 +157,129 @@ Output ONLY the complete App.tsx source code starting with "import { useState }"
     code = code.replace(/^```(?:jsx?|tsx?|javascript|typescript)?\n?/m, "").replace(/\n?```\s*$/m, "").trim();
 
     if (code.includes("import") && code.includes("export default")) {
-      console.log(`[Engine] kimi-for-coding generated ${code.length} chars of app code for "${project.name}"`);
+      console.log(`[Engine] moonshot-v1-128k generated ${code.length} chars of app code for "${project.name}"`);
       return code;
     }
 
-    console.warn(`[Engine] kimi-for-coding output invalid for "${project.name}", falling back to template`);
+    console.warn(`[Engine] moonshot output invalid for "${project.name}", falling back to template`);
     return null;
   } catch (err) {
     clearTimeout(timeoutId);
     console.error(`[Engine] generateAIAppCode error for "${project.name}":`, err);
     return null;
+  }
+}
+
+// ── Web search agent runner (for research/validation phases) ──────────────
+
+interface MoonshotMessage {
+  role: "system" | "user" | "assistant" | "tool";
+  content: string | null;
+  tool_calls?: { id: string; type: string; function: { name: string; arguments: string } }[];
+  tool_call_id?: string;
+  name?: string;
+}
+
+async function runAgentWithWebSearch(
+  agentName: string,
+  system: string,
+  user: string,
+): Promise<string> {
+  const messages: MoonshotMessage[] = [
+    { role: "system", content: system },
+    { role: "user", content: user },
+  ];
+
+  const MAX_TURNS = 8;
+  for (let turn = 1; turn <= MAX_TURNS; turn++) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 90_000);
+
+    let response: Response;
+    try {
+      response = await fetch(MOONSHOT_API, {
+        signal: controller.signal,
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${MOONSHOT_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "moonshot-v1-128k",
+          messages,
+          temperature: 0.7,
+          max_tokens: 4096,
+          tools: [{ type: "builtin_function", function: { name: "$web_search" } }],
+          tool_choice: "auto",
+        }),
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`Moonshot API error ${response.status}: ${errText}`);
+    }
+
+    const data = await response.json() as {
+      choices: { message: MoonshotMessage; finish_reason: string }[];
+    };
+    const choice = data.choices?.[0];
+    if (!choice) throw new Error("Empty choices in Moonshot response");
+
+    const { message, finish_reason } = choice;
+    console.log(`[Engine] ${agentName} web search turn ${turn}: finish_reason=${finish_reason}`);
+
+    messages.push({
+      role: "assistant",
+      content: message.content ?? null,
+      ...(message.tool_calls?.length ? { tool_calls: message.tool_calls } : {}),
+    });
+
+    if (finish_reason === "stop") {
+      return message.content ?? "(No output)";
+    }
+
+    if (finish_reason === "tool_calls" && message.tool_calls?.length) {
+      for (const toolCall of message.tool_calls) {
+        messages.push({
+          role: "tool",
+          content: "",
+          tool_call_id: toolCall.id,
+          name: toolCall.function.name,
+        });
+      }
+      continue;
+    }
+
+    return message.content ?? "(No output)";
+  }
+
+  return "(Web search agent exceeded max turns)";
+}
+
+// ── Project context accumulator ───────────────────────────────────────────
+
+async function getProjectContext(projectId: string): Promise<string> {
+  try {
+    const logs = await storage.getLogs(projectId);
+    const useful = logs
+      .filter((l) => l.output && l.output.length > 50 && l.level !== "error")
+      .sort((a, b) => new Date(a.createdAt ?? 0).getTime() - new Date(b.createdAt ?? 0).getTime())
+      .slice(-5);
+
+    if (useful.length === 0) return "";
+
+    const lines = ["=== Pipeline Context (Previous Agent Work) ==="];
+    for (const log of useful) {
+      lines.push(`\n[${log.agent}] ${log.phase}:`);
+      lines.push((log.output ?? "").slice(0, 1200));
+    }
+    lines.push("\n=== End Context ===");
+    return lines.join("\n");
+  } catch {
+    return "";
   }
 }
 
@@ -182,43 +295,56 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
       console.warn(`[Engine] MOONSHOT_API_KEY not set — generating placeholder output for ${agentName}`);
       output = `[Simulation] ${agentName} completed analysis for "${project.name}" in the ${phase} phase. Configure MOONSHOT_API_KEY for real AI-generated outputs.`;
     } else {
+      // Gather accumulated context from previous agents for this project
+      const projectContext = await getProjectContext(project.id);
       const { system, user } = getAgentPrompt(agentName, project);
 
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 90_000);
+      // Prepend pipeline context so every agent builds on prior work
+      const enrichedUser = projectContext ? `${projectContext}\n\n--- Your Task ---\n${user}` : user;
 
-      let response: Response;
-      try {
-        response = await fetch(MOONSHOT_API, {
-          signal: controller.signal,
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${MOONSHOT_KEY}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            model: "kimi-for-coding",
-            messages: [
-              { role: "system", content: system },
-              { role: "user", content: user },
-            ],
-            temperature: 0.7,
-            max_tokens: 2048,
-          }),
-        });
-      } finally {
-        clearTimeout(timeoutId);
+      // Research and validation agents use live web search for real data
+      const usesWebSearch = agentName === "OrionResearch" || agentName === "VegaValidation";
+
+      if (usesWebSearch) {
+        console.log(`[Engine] ${agentName} running with live web search for "${project.name}"...`);
+        output = await runAgentWithWebSearch(agentName, system, enrichedUser);
+      } else {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 90_000);
+
+        let response: Response;
+        try {
+          response = await fetch(MOONSHOT_API, {
+            signal: controller.signal,
+            method: "POST",
+            headers: {
+              "Authorization": `Bearer ${MOONSHOT_KEY}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              model: "moonshot-v1-128k",
+              messages: [
+                { role: "system", content: system },
+                { role: "user", content: enrichedUser },
+              ],
+              temperature: 0.7,
+              max_tokens: 4096,
+            }),
+          });
+        } finally {
+          clearTimeout(timeoutId);
+        }
+
+        if (!response.ok) {
+          const errText = await response.text();
+          throw new Error(`Moonshot API error ${response.status}: ${errText}`);
+        }
+
+        const data = await response.json() as {
+          choices: { message: { content: string } }[];
+        };
+        output = data.choices?.[0]?.message?.content ?? "(No output)";
       }
-
-      if (!response.ok) {
-        const errText = await response.text();
-        throw new Error(`Moonshot API error ${response.status}: ${errText}`);
-      }
-
-      const data = await response.json() as {
-        choices: { message: { content: string } }[];
-      };
-      output = data.choices?.[0]?.message?.content ?? "(No output)";
     }
 
     const summaryLine = output.split("\n").find((l) => l.trim().length > 20) ?? output.slice(0, 120);
@@ -256,8 +382,8 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
       await storage.updateProject(project.id, { runStatus: "idle" });
       const freshProject = await storage.getProjectById(project.id);
       if (freshProject) {
-        // Generate premium AI-powered app code via kimi-for-coding
-        console.log(`[Engine] Generating premium app code for "${freshProject.name}" via kimi-for-coding...`);
+        // Generate premium AI-powered app code via moonshot-v1-128k
+        console.log(`[Engine] Generating premium app code for "${freshProject.name}" via moonshot-v1-128k...`);
         const aiAppCode = await generateAIAppCode(freshProject);
         const appCode = aiAppCode ?? generatePremiumAppCode(freshProject);
         if (aiAppCode) {
@@ -265,7 +391,7 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
             projectId: project.id,
             agent: "VulcanExpoBuilder",
             phase: "ready_for_eas",
-            message: `kimi-for-coding generated ${aiAppCode.length} chars of premium React Native code`,
+            message: `moonshot-v1-128k generated ${aiAppCode.length} chars of premium React Native code`,
             level: "info",
             output: aiAppCode.slice(0, 2000),
           });

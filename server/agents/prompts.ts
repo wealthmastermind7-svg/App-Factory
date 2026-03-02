@@ -54,13 +54,13 @@ export function getAgentPrompt(agent: string, project: Project): { system: strin
     case "OrionResearch":
       return {
         system,
-        user: `${base}\n\nConduct a market research brief (200-250 words) covering:\n1. Top 3 competitor apps with ratings and estimated monthly downloads\n2. Total Addressable Market estimate\n3. Top 5 App Store keyword opportunities\n4. Key differentiators to exploit\n5. Go/No-Go recommendation with reasoning`,
+        user: `${base}\n\nYou have access to web search. Use it proactively to find real, current data.\n\nConduct a market research brief (250-300 words) covering:\n1. Top 3 competitor apps — search the App Store and web for their actual names, current ratings (e.g. 4.7★), review count, and estimated monthly downloads\n2. Total Addressable Market estimate with source\n3. Top 5 App Store keyword opportunities (search for what users actually type)\n4. Key pain points from real user reviews of competitors (search review sites)\n5. Key differentiators Atlas can exploit\n6. Go/No-Go recommendation with reasoning`,
       };
 
     case "VegaValidation":
       return {
         system,
-        user: `${base}\n\nValidate this app concept (200-250 words) covering:\n1. Market demand signals (search trends, competitor traction)\n2. Target user persona (age, behavior, pain points)\n3. Monetization viability (willingness to pay assessment)\n4. Top 3 risks to watch\n5. Clear GO or NO-GO verdict with confidence level (0-100%)`,
+        user: `${base}\n\nYou have access to web search. Use it to verify real market signals before concluding.\n\nValidate this app concept (250-300 words) covering:\n1. Market demand signals — search Google Trends, Reddit threads, and App Store charts for evidence of demand\n2. Competitor subscription pricing — search and report actual prices (e.g. "$6.99/mo", "$49.99/yr")\n3. Target user persona (age, behavior, pain points) backed by what you find in reviews or forums\n4. Monetization viability: are users paying for similar apps? What's the conversion rate signal?\n5. Top 3 risks to watch\n6. Clear GO or NO-GO verdict with confidence level (0-100%)`,
       };
 
     case "TitanFeasibility":
