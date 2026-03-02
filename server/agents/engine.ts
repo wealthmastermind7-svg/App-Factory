@@ -140,7 +140,7 @@ Output ONLY the complete App.tsx source code starting with "import { useState }"
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
         ],
-        temperature: 0.25,
+        temperature: 1,
         max_tokens: 8192,
       }),
     });
