@@ -20,14 +20,14 @@ import { PHASES } from "@shared/schema";
 import {
   ArrowLeft, Skull, Star, Users, TrendingUp,
   DollarSign, Shield, Upload, ChevronRight, Package, Trash2,
-  Loader2, RefreshCw, ChevronDown, ChevronUp, Zap, ExternalLink, Smartphone
+  Loader2, RefreshCw, ChevronDown, ChevronUp, Zap, ExternalLink, Smartphone,
+  MonitorSmartphone
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer
 } from "recharts";
 import { formatDistanceToNow } from "date-fns";
-import { QRCodeSVG } from "qrcode.react";
 
 const agentColors: Record<string, string> = {
   OrionResearch: "text-blue-500",
@@ -472,7 +472,7 @@ export default function ProjectDetail() {
         </AlertDialog>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <Card>
           <CardHeader className="px-4 pt-4 pb-2">
             <CardTitle className="text-sm font-semibold flex items-center gap-2">
@@ -511,34 +511,69 @@ export default function ProjectDetail() {
           </CardContent>
         </Card>
 
-        <div className="space-y-4">
+        <div className="space-y-4 lg:col-span-2">
           {project.snackUrl && (
             <Card data-testid="card-expo-preview">
               <CardHeader className="px-4 pt-4 pb-2">
                 <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <Smartphone className="h-4 w-4 text-primary" />
-                  Expo Go Preview
+                  <MonitorSmartphone className="h-4 w-4 text-primary" />
+                  Live App Preview
                 </CardTitle>
               </CardHeader>
               <CardContent className="px-4 pb-4 pt-0">
-                <div className="flex flex-col items-center gap-3">
-                  <div className="p-3 bg-white rounded-lg border border-border shadow-sm" data-testid="qr-code-container">
-                    <QRCodeSVG
-                      value={project.snackUrl}
-                      size={160}
-                      level="M"
-                      includeMargin={false}
-                    />
+                <div className="flex flex-col sm:flex-row gap-4 items-center sm:items-start">
+                  <div className="relative flex-shrink-0" data-testid="phone-mockup-container">
+                    <div
+                      className="relative bg-gray-950 rounded-[2.5rem] shadow-2xl border-[3px] border-gray-700"
+                      style={{ width: 200, height: 400 }}
+                    >
+                      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-16 h-4 bg-gray-950 rounded-b-xl z-10" />
+                      <div className="absolute inset-[3px] rounded-[2.2rem] overflow-hidden bg-black">
+                        <iframe
+                          src={project.snackUrl.replace('platform=ios', 'platform=web') + `&iframeId=atlas-${project.id}&preview=true`}
+                          className="w-full h-full border-0"
+                          title={`${project.name} preview`}
+                          allow="accelerometer; camera; encrypted-media; geolocation; gyroscope; microphone"
+                          data-testid="iframe-app-preview"
+                        />
+                      </div>
+                      <div className="absolute bottom-2 left-1/2 -translate-x-1/2 w-16 h-1 bg-gray-600 rounded-full" />
+                    </div>
                   </div>
-                  <p className="text-xs text-muted-foreground text-center">
-                    Scan with <strong>Expo Go</strong> app to preview instantly
-                  </p>
-                  <a href={project.snackUrl} target="_blank" rel="noopener noreferrer" className="w-full" data-testid="link-open-snack">
-                    <Button size="sm" variant="outline" className="gap-1.5 w-full text-xs">
-                      <ExternalLink className="h-3 w-3" />
-                      Open in Expo Snack
-                    </Button>
-                  </a>
+                  <div className="flex flex-col gap-3 flex-1 min-w-0">
+                    <div>
+                      <p className="text-sm font-medium text-foreground mb-1">{project.name}</p>
+                      <p className="text-xs text-muted-foreground leading-relaxed">
+                        Live app preview running in the browser via Expo Snack web renderer.
+                        Tap and interact with the app directly.
+                      </p>
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <a href={project.snackUrl} target="_blank" rel="noopener noreferrer" className="w-full" data-testid="link-open-snack">
+                        <Button size="sm" variant="outline" className="gap-1.5 w-full text-xs">
+                          <ExternalLink className="h-3 w-3" />
+                          Open Full Expo Snack
+                        </Button>
+                      </a>
+                      <a
+                        href={`https://expo.dev/go?id=${project.bundleId}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full"
+                        data-testid="link-expo-go"
+                      >
+                        <Button size="sm" variant="outline" className="gap-1.5 w-full text-xs">
+                          <Smartphone className="h-3 w-3" />
+                          Open in Expo Go
+                        </Button>
+                      </a>
+                    </div>
+                    <div className="p-2 rounded-md bg-muted/40 border border-border">
+                      <p className="text-[10px] text-muted-foreground font-mono break-all leading-relaxed">
+                        {project.bundleId}
+                      </p>
+                    </div>
+                  </div>
                 </div>
               </CardContent>
             </Card>
