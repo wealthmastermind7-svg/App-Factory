@@ -5,6 +5,7 @@ import { publishToSnack } from "../integrations/snack";
 import { generatePremiumAppCode } from "../integrations/app-template";
 import { syncRevenueCatMetrics, createRevenueCatApp } from "../integrations/revenuecat";
 import { uploadASCMetadata, findOrCreateASCApp } from "../integrations/asc";
+import { generateGeminiDesignSpec } from "../integrations/gemini-design";
 import type { Project } from "@shared/schema";
 import { PHASES } from "@shared/schema";
 import { readFileSync } from "fs";
@@ -229,18 +230,39 @@ function loadDesignRef(filename: string): string {
 
 const DESIGN_REF_1 = loadDesignRef("Pasted--DOCTYPE-html-html-class-dark-lang-en-head-meta-charset_1772445969531.txt");
 const DESIGN_REF_2 = loadDesignRef("Pasted--DOCTYPE-html-html-class-dark-lang-en-head-meta-charset_1772446057842.txt");
+const DESIGN_REF_3 = loadDesignRef("Pasted--DOCTYPE-html-html-class-dark-lang-en-head-meta-charset_1772489801168.txt");
 
 async function generateAIAppCode(project: Project): Promise<string | null> {
   if (!MOONSHOT_KEY) return null;
 
   const cat = (project.category ?? "utilities").toLowerCase();
-  const blueprint = CAT_DESIGN_BLUEPRINTS[cat] ?? CAT_DESIGN_BLUEPRINTS.utilities;
+  const staticBlueprint = CAT_DESIGN_BLUEPRINTS[cat] ?? CAT_DESIGN_BLUEPRINTS.utilities;
 
+  // Stage 1: Gemini generates a unique per-app design spec (multimodal, uses reference images)
+  let blueprint = staticBlueprint;
+  const geminiSpec = await generateGeminiDesignSpec(
+    project.name,
+    cat,
+    project.description ?? "",
+  );
+  if (geminiSpec) {
+    blueprint = `=== GEMINI-GENERATED UNIQUE DESIGN SPEC FOR THIS SPECIFIC APP ===
+(This spec was created for "${project.name}" — follow it EXACTLY. It takes full priority over any generic patterns below.)
+
+${geminiSpec}
+
+=== CATEGORY REFERENCE PATTERNS (use only for implementation details not covered above) ===
+${staticBlueprint}`;
+  } else {
+    console.log(`[Engine] Gemini design unavailable, using static blueprint for "${project.name}"`);
+  }
+
+  const ref3Section = DESIGN_REF_3 ? `\n\n=== REFERENCE DESIGN 3: Skill Learning Dashboard (deep purple + gold, glass cards, 2x2 grid, horizontal chips) ===\n${DESIGN_REF_3}` : "";
   const designRefSection = DESIGN_REF_1 && DESIGN_REF_2
-    ? `\n\nYou are building apps at the quality level of Google Stitch-generated UI. Study these two premium reference designs and extract their aesthetic patterns — decorative rings, luxury gradient cards, glowing status dots, bar chart visualizations, glass panels, SVG circular progress rings, micro-labels (10px uppercase tracking-widest), italic bold hero typography, and accent trend badges. Reproduce these patterns in React Native.\n\n=== REFERENCE DESIGN 1: Luxury Dashboard (gold accent, dark charcoal) ===\n${DESIGN_REF_1}\n\n=== REFERENCE DESIGN 2: Cinematic Fitness Tracker (purple accent, glass panels) ===\n${DESIGN_REF_2}`
+    ? `\n\nYou are building apps at the quality level of Google Stitch-generated UI. Study these premium reference designs and extract their aesthetic patterns — decorative rings, luxury gradient cards, glowing status dots, bar chart visualizations, glass panels, SVG circular progress rings, micro-labels (10px uppercase tracking-widest), italic bold hero typography, and accent trend badges. Reproduce these quality patterns in React Native. CRITICAL: Each app must have its OWN unique layout structure — do NOT use the same hero+list+tabs pattern for every app. The Gemini design spec above defines this app's unique layout.\n\n=== REFERENCE DESIGN 1: Luxury Dashboard (gold accent, dark charcoal) ===\n${DESIGN_REF_1}\n\n=== REFERENCE DESIGN 2: Cinematic Fitness Tracker (purple accent, glass panels) ===\n${DESIGN_REF_2}${ref3Section}`
     : "";
 
-  const systemPrompt = `You are an expert React Native developer building premium App Store apps.${designRefSection}
+  const systemPrompt = `You are an expert React Native developer building premium App Store apps. Each app you build has a UNIQUE visual identity — never copy a previous app's layout structure.${designRefSection}
 
 Output only clean, complete React Native source code with no markdown fences, no explanations, and no TypeScript type annotations.`;
 

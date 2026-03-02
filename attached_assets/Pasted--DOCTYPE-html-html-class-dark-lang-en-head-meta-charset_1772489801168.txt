@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Skill Learning Dashboard</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#7311d4", // Deep Purple
+                        "accent": "#d4af37",  // Gold accent as requested
+                        "background-light": "#f7f6f8",
+                        "background-dark": "#191022",
+                    },
+                    fontFamily: {
+                        "display": ["Space Grotesk", "sans-serif"]
+                    },
+                    borderRadius: {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "2xl": "1rem",
+                        "full": "9999px"
+                    },
+                },
+            },
+        }
+    </script>
+<style>
+        .glass-card {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .gold-gradient {
+            background: linear-gradient(135deg, #d4af37 0%, #f1d592 50%, #b8860b 100%);
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100 antialiased overflow-x-hidden">
+<div class="relative flex min-h-screen w-full flex-col max-w-md mx-auto bg-background-light dark:bg-background-dark shadow-2xl overflow-hidden pb-20">
+<!-- Header -->
+<header class="flex flex-col gap-6 p-6 pt-12">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-3">
+<div class="size-10 rounded-full border-2 border-accent/30 p-0.5">
+<img alt="User avatar" class="rounded-full size-full object-cover" data-alt="Professional user portrait for profile avatar" src="https://lh3.googleusercontent.com/aida-public/AB6AXuC0o9kBhpP_HoJ2ejF2rH82Ka8tCLCZaaO7RWfaimOCZ03X6TjD72SPy61K5zVPvFF6zaxfZpQsIGg_m395Dftmoo_yd0hQuMtQD-5ogoHLKj5kvGMrxisXCVM22-kbAn_WNHd8IBjilGjV4zh4Yfh1UH8bASLnYwTQqA5Y3bXgc545oQVyZ5ryQwPxStSXUwKK6h89_HCgUDRQcvSYcO6bWXPq2VxLBc8RhUoePqhQo8jz33uCHZoUc2ImwoddVNExO-2wm7ap41kg"/>
+</div>
+<div>
+<p class="text-xs text-slate-400 font-medium">Welcome back,</p>
+<p class="text-sm font-bold text-slate-100">Alex Rivers</p>
+</div>
+</div>
+<div class="flex gap-2">
+<button class="size-10 flex items-center justify-center rounded-full bg-slate-800/50 text-slate-300 border border-white/5">
+<span class="material-symbols-outlined text-xl">notifications</span>
+</button>
+<button class="size-10 flex items-center justify-center rounded-full bg-slate-800/50 text-slate-300 border border-white/5">
+<span class="material-symbols-outlined text-xl">search</span>
+</button>
+</div>
+</div>
+<div class="space-y-1">
+<h1 class="text-4xl font-bold tracking-tight text-white leading-tight">
+                    Build your <br/>
+<span class="text-transparent bg-clip-text gold-gradient">AI Skills</span>
+</h1>
+<p class="text-slate-400 text-sm max-w-[280px]">Deploy sophisticated AI modules for enterprise and creative workflows.</p>
+</div>
+</header>
+<!-- Category Scroll -->
+<div class="flex w-full overflow-x-auto px-6 py-2 no-scrollbar gap-4">
+<button class="flex flex-col items-center gap-2 group shrink-0">
+<div class="size-14 rounded-2xl flex items-center justify-center bg-primary text-white shadow-lg shadow-primary/20">
+<span class="material-symbols-outlined">architecture</span>
+</div>
+<span class="text-[11px] font-semibold text-white tracking-wide uppercase">Core</span>
+</button>
+<button class="flex flex-col items-center gap-2 group shrink-0">
+<div class="size-14 rounded-2xl flex items-center justify-center glass-card text-accent">
+<span class="material-symbols-outlined">hub</span>
+</div>
+<span class="text-[11px] font-semibold text-slate-400 tracking-wide uppercase">Logic</span>
+</button>
+<button class="flex flex-col items-center gap-2 group shrink-0">
+<div class="size-14 rounded-2xl flex items-center justify-center glass-card text-accent">
+<span class="material-symbols-outlined">extension</span>
+</div>
+<span class="text-[11px] font-semibold text-slate-400 tracking-wide uppercase">Plugins</span>
+</button>
+<button class="flex flex-col items-center gap-2 group shrink-0">
+<div class="size-14 rounded-2xl flex items-center justify-center glass-card text-accent">
+<span class="material-symbols-outlined">settings_suggest</span>
+</div>
+<span class="text-[11px] font-semibold text-slate-400 tracking-wide uppercase">Flow</span>
+</button>
+<button class="flex flex-col items-center gap-2 group shrink-0">
+<div class="size-14 rounded-2xl flex items-center justify-center glass-card text-accent">
+<span class="material-symbols-outlined">security</span>
+</div>
+<span class="text-[11px] font-semibold text-slate-400 tracking-wide uppercase">Safe</span>
+</button>
+</div>
+<!-- Featured Modules Section -->
+<section class="p-6 space-y-4">
+<div class="flex items-center justify-between">
+<h2 class="text-xl font-bold text-white">Featured Modules</h2>
+<button class="text-xs font-bold text-accent uppercase tracking-widest">View All</button>
+</div>
+<div class="grid grid-cols-2 gap-4">
+<!-- Card 1 -->
+<div class="group relative overflow-hidden rounded-2xl glass-card p-5 flex flex-col gap-8 aspect-[4/5] justify-between transition-all hover:bg-white/5">
+<div class="size-12 rounded-xl bg-primary/20 flex items-center justify-center">
+<span class="material-symbols-outlined text-primary text-3xl">account_tree</span>
+</div>
+<div>
+<p class="text-[10px] font-bold text-accent uppercase tracking-widest mb-1">Module 01</p>
+<h3 class="text-lg font-bold text-white leading-tight">Skill Architecture</h3>
+</div>
+<div class="absolute -right-4 -bottom-4 size-24 bg-primary/10 rounded-full blur-2xl group-hover:bg-primary/20"></div>
+</div>
+<!-- Card 2 -->
+<div class="group relative overflow-hidden rounded-2xl glass-card p-5 flex flex-col gap-8 aspect-[4/5] justify-between transition-all hover:bg-white/5">
+<div class="size-12 rounded-xl bg-accent/20 flex items-center justify-center">
+<span class="material-symbols-outlined text-accent text-3xl">corporate_fare</span>
+</div>
+<div>
+<p class="text-[10px] font-bold text-accent uppercase tracking-widest mb-1">Module 02</p>
+<h3 class="text-lg font-bold text-white leading-tight">Enterprise Integration</h3>
+</div>
+<div class="absolute -right-4 -bottom-4 size-24 bg-accent/5 rounded-full blur-2xl group-hover:bg-accent/15"></div>
+</div>
+<!-- Card 3 -->
+<div class="group relative overflow-hidden rounded-2xl glass-card p-5 flex flex-col gap-8 aspect-[4/5] justify-between transition-all hover:bg-white/5">
+<div class="size-12 rounded-xl bg-indigo-500/20 flex items-center justify-center">
+<span class="material-symbols-outlined text-indigo-400 text-3xl">electric_bolt</span>
+</div>
+<div>
+<p class="text-[10px] font-bold text-accent uppercase tracking-widest mb-1">Module 03</p>
+<h3 class="text-lg font-bold text-white leading-tight">Plugin Mastery</h3>
+</div>
+<div class="absolute -right-4 -bottom-4 size-24 bg-indigo-500/10 rounded-full blur-2xl group-hover:bg-indigo-500/20"></div>
+</div>
+<!-- Card 4 (Pro Feature) -->
+<div class="group relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 p-5 flex flex-col gap-8 aspect-[4/5] justify-between border border-white/5">
+<div class="size-12 rounded-xl bg-white/10 flex items-center justify-center">
+<span class="material-symbols-outlined text-white text-3xl">psychology</span>
+</div>
+<div>
+<div class="flex items-center gap-1 mb-1">
+<span class="material-symbols-outlined text-[10px] text-accent fill-1">stars</span>
+<p class="text-[10px] font-bold text-accent uppercase tracking-widest">Premium</p>
+</div>
+<h3 class="text-lg font-bold text-white leading-tight">Advanced Reasoning</h3>
+</div>
+<div class="absolute -right-4 -bottom-4 size-24 bg-white/5 rounded-full blur-2xl"></div>
+</div>
+</div>
+</section>
+<!-- Large Feature Card -->
+<section class="px-6 pb-6">
+<div class="w-full relative overflow-hidden rounded-3xl bg-slate-900 border border-white/10 p-6 flex flex-col gap-6">
+<div class="flex justify-between items-start">
+<div class="space-y-1">
+<h4 class="text-xl font-bold text-white">Latest AI Protocols</h4>
+<p class="text-sm text-slate-400">Documentation v4.2 updated</p>
+</div>
+<span class="px-3 py-1 rounded-full bg-accent text-[10px] font-black text-black uppercase tracking-tighter">New Update</span>
+</div>
+<div class="flex -space-x-3 overflow-hidden">
+<img class="inline-block h-8 w-8 rounded-full ring-2 ring-slate-900 object-cover" data-alt="Student avatar portrait" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCgy72GQdn58zPxi-e74gdR80kI4F7NBISQDhq6RcRossgmeUGrjZUax5yHReiZ59WF2y5Q8YHmbegsnbtInacmkcSrgaznJdKZBQZwgwpF3Zi15r4UAkt1OxY9VBgM2gO_tfDiTf8cLuJBxT0Y_AEDMfRO8xJ-bYIsSkbgzgOvU0EWahvqx7uFkUv5MVY2rN0oNn0iW5FQVOC7PcaOSlN1B4GMJ8M2h3j6MgJtnO_LVNeAVEZG9pfuYqOUKTdEMyqEZ800KdW99xui"/>
+<img class="inline-block h-8 w-8 rounded-full ring-2 ring-slate-900 object-cover" data-alt="Corporate professional avatar" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAco9exjAAfEoIaKKDNIb2KTUZ9NyBqsGNr-vFtOgiTGMITRXJtqYTgBBTRNI30kCpgiQz1okan713GQ1Ecdt0jT5MjU6AMujwsv6RK-Us-dfXtdsp8NXEtI5IcqI0FoRqWJ3WlfzGOo48JGkkh1Argbtam7Bi7OrwskMu-t1HBRMUZagR2GUVFEbjF_RJn9htV5PSEmcaD4nfMiYnn8YWp6nvYk3zUnjkOtlfunrA6hQvV-u0RD8fMXJzKfPF9bG6-dIQ2EppAn_7q"/>
+<img class="inline-block h-8 w-8 rounded-full ring-2 ring-slate-900 object-cover" data-alt="Tech leader avatar" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDbH1FA-8a04UFlIg7nn-BFCm39IP65QON5oUCb6ugpXsYuwyUxrZJL0-yFddqdqKSo3jA5sjcP8QY9aQaztrcWFo5bdxvSlH88lYZCfiaDUL1m0VULjrwNdhedxz4CjWAGeogeguiKb2pa1eIjifU1QyOtKXFnr34V_PKYuY-Dv_e8bgjmchunvRdmRyx3-Nd6JujEob5ryAIlt9mzjcNO2HxUSIfJHISOMKInUklRa4yexpk2Gn7E0-cxH5nkufTcEXHHVKvguIkF"/>
+<div class="flex h-8 w-8 items-center justify-center rounded-full bg-slate-800 text-[10px] font-bold text-white ring-2 ring-slate-900">+12k</div>
+</div>
+<button class="w-full py-4 rounded-xl gold-gradient text-black font-bold text-sm uppercase tracking-widest transition-transform active:scale-95">Start Learning</button>
+<div class="absolute -top-10 -right-10 size-40 bg-accent/10 blur-3xl rounded-full"></div>
+</div>
+</section>
+<!-- Bottom Navigation Bar -->
+<nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md flex items-center justify-around border-t border-white/5 bg-background-dark/80 backdrop-blur-xl px-4 py-3 z-50">
+<a class="flex flex-col items-center gap-1 text-primary" href="#">
+<span class="material-symbols-outlined fill-1">dashboard</span>
+<span class="text-[10px] font-bold uppercase tracking-tighter">Explore</span>
+</a>
+<a class="flex flex-col items-center gap-1 text-slate-500" href="#">
+<span class="material-symbols-outlined">school</span>
+<span class="text-[10px] font-bold uppercase tracking-tighter">My Skills</span>
+</a>
+<a class="flex flex-col items-center gap-1 text-slate-500" href="#">
+<span class="material-symbols-outlined">group</span>
+<span class="text-[10px] font-bold uppercase tracking-tighter">Teams</span>
+</a>
+<a class="flex flex-col items-center gap-1 text-slate-500" href="#">
+<span class="material-symbols-outlined">account_circle</span>
+<span class="text-[10px] font-bold uppercase tracking-tighter">Account</span>
+</a>
+</nav>
+</div>
+<!-- Background decorative elements -->
+<div class="fixed top-0 left-0 w-full h-full pointer-events-none -z-10 overflow-hidden">
+<div class="absolute top-[-10%] left-[-20%] w-[80%] h-[40%] bg-primary/10 blur-[120px] rounded-full"></div>
+<div class="absolute bottom-[-10%] right-[-20%] w-[80%] h-[40%] bg-accent/5 blur-[120px] rounded-full"></div>
+</div>
+</body></html>
