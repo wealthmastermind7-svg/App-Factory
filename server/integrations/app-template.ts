@@ -237,6 +237,50 @@ const CONTENT: Record<string, CategoryContent> = {
     tabs: ["Feed", "Discover", "Profile"],
     tabIcons: ["home-outline", "search-outline", "person-outline"],
   },
+  lifestyle: {
+    heroNum: "12", heroLabel: "Day Streak", heroSub: "Feeling great today", heroIconName: "happy",
+    itemsLabel: "Journal Entries",
+    items: [
+      { id: "a", iconName: "sunny-outline", label: "Morning Gratitude", value: "Happy", detail: "Today · 7:30 AM" },
+      { id: "b", iconName: "moon-outline", label: "Evening Reflection", value: "Calm", detail: "Yesterday · 9:00 PM" },
+      { id: "c", iconName: "heart-outline", label: "Self-Care Reminder", value: "Motivated", detail: "2 days ago" },
+      { id: "d", iconName: "leaf-outline", label: "Mindful Moment", value: "Peaceful", detail: "3 days ago" },
+      { id: "e", iconName: "star-outline", label: "Weekly Review", value: "Proud", detail: "4 days ago" },
+    ],
+    exploreTitle: "Wellness Insights",
+    exploreItems: [
+      { iconName: "happy-outline", title: "Mood Trends", sub: "Mostly positive this week", pct: 82 },
+      { iconName: "leaf-outline", title: "Mindfulness", sub: "14 min average daily", pct: 70 },
+      { iconName: "bed-outline", title: "Sleep Quality", sub: "7.5 hrs average", pct: 75 },
+      { iconName: "fitness-outline", title: "Activity", sub: "5 active days", pct: 71 },
+      { iconName: "nutrition-outline", title: "Nutrition", sub: "On track", pct: 65 },
+    ],
+    stats: [{ label: "Streak", value: "12 days" }, { label: "Entries", value: "48" }, { label: "Mood Avg", value: "8.4/10" }],
+    tabs: ["Journal", "Insights", "Profile"],
+    tabIcons: ["book-outline", "analytics-outline", "person-outline"],
+  },
+  utilities: {
+    heroNum: "8", heroLabel: "Tools Used", heroSub: "Today's activity", heroIconName: "apps",
+    itemsLabel: "Recent Activity",
+    items: [
+      { id: "a", iconName: "color-wand-outline", label: "Image Converter", value: "Done", detail: "2 files converted" },
+      { id: "b", iconName: "qr-code-outline", label: "QR Generator", value: "Done", detail: "3 codes created" },
+      { id: "c", iconName: "calculator-outline", label: "Unit Converter", value: "Active", detail: "Last used 5m ago" },
+      { id: "d", iconName: "timer-outline", label: "Pomodoro Timer", value: "Active", detail: "2 sessions today" },
+      { id: "e", iconName: "share-social-outline", label: "File Sharer", value: "Ready", detail: "Tap to share" },
+    ],
+    exploreTitle: "Tool Categories",
+    exploreItems: [
+      { iconName: "color-palette-outline", title: "Media Tools", sub: "Image, video, audio", pct: 90 },
+      { iconName: "calculator-outline", title: "Converters", sub: "Units, currency, files", pct: 80 },
+      { iconName: "shield-outline", title: "Privacy Tools", sub: "Encrypt, secure, protect", pct: 70 },
+      { iconName: "timer-outline", title: "Productivity", sub: "Timers, reminders, focus", pct: 65 },
+      { iconName: "wifi-outline", title: "Network Tools", sub: "Ping, scan, analyze", pct: 50 },
+    ],
+    stats: [{ label: "Tools Used", value: "8" }, { label: "Actions", value: "42" }, { label: "Saved", value: "1.2 GB" }],
+    tabs: ["Tools", "Categories", "Profile"],
+    tabIcons: ["apps-outline", "grid-outline", "person-outline"],
+  },
 };
 
 function getContent(cat: string, name: string, desc: string | null): CategoryContent {
@@ -293,6 +337,8 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Circle } from 'react-native-svg';
 
 var SCREEN_W = Dimensions.get('window').width;
 
@@ -365,7 +411,10 @@ function HomeScreen(props) {
       </View>
 
       {/* Forecast / Chart Card */}
-      <View style={{ marginHorizontal: 20, marginTop: 24, backgroundColor: T.surf, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)', padding: 20, height: 120, overflow: 'hidden' }}>
+      <LinearGradient
+        colors={[T.surfH, T.bg]}
+        style={{ marginHorizontal: 20, marginTop: 24, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)', padding: 20, height: 120, overflow: 'hidden' }}
+      >
         <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
           {BAR_HEIGHTS.map(function(h, idx) {
             return (
@@ -375,7 +424,7 @@ function HomeScreen(props) {
         </View>
         <Text style={{ fontSize: 10, color: T.mut, letterSpacing: 2.5, textTransform: 'uppercase', fontWeight: '800' }}>7-DAY OVERVIEW</Text>
         <Text style={{ fontSize: 13, color: T.txt, fontStyle: 'italic', marginTop: 4 }}>${c.itemsLabel}</Text>
-      </View>
+      </LinearGradient>
 
       {/* Action Buttons */}
       <View style={{ flexDirection: 'row', marginHorizontal: 20, marginTop: 20, gap: 10 }}>
@@ -481,21 +530,23 @@ function ExploreScreen() {
             <TouchableOpacity
               key={i}
               onPress={function() { Alert.alert(item.title, item.sub + ' — tap to explore more.'); }}
-              style={{ backgroundColor: T.surf, borderRadius: 20, padding: 20, marginBottom: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)' }}
+              style={{ borderRadius: 20, marginBottom: 12, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)' }}
             >
-              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14 }}>
-                <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: T.surfH, justifyContent: 'center', alignItems: 'center', marginRight: 14 }}>
-                  <Ionicons name={item.iconName} size={22} color={T.acc} />
+              <LinearGradient colors={[T.surfH, T.bg]} style={{ padding: 20 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14 }}>
+                  <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.06)', justifyContent: 'center', alignItems: 'center', marginRight: 14 }}>
+                    <Ionicons name={item.iconName} size={22} color={T.acc} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 16, fontWeight: '700', color: T.txt }}>{item.title}</Text>
+                    <Text style={{ fontSize: 12, color: T.mut, marginTop: 2 }}>{item.sub}</Text>
+                  </View>
+                  <Text style={{ fontSize: 18, fontWeight: '800', color: T.acc }}>{item.pct}%</Text>
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 16, fontWeight: '700', color: T.txt }}>{item.title}</Text>
-                  <Text style={{ fontSize: 12, color: T.mut, marginTop: 2 }}>{item.sub}</Text>
+                <View style={{ height: 6, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 3, overflow: 'hidden' }}>
+                  <LinearGradient colors={[T.acc, T.surfH]} start={{x:0,y:0}} end={{x:1,y:0}} style={{ width: item.pct + '%', height: '100%', borderRadius: 3 }} />
                 </View>
-                <Text style={{ fontSize: 18, fontWeight: '800', color: T.acc }}>{item.pct}%</Text>
-              </View>
-              <View style={{ height: 6, backgroundColor: T.surfH, borderRadius: 3, overflow: 'hidden' }}>
-                <View style={{ width: item.pct + '%', height: '100%', backgroundColor: T.acc, borderRadius: 3 }} />
-              </View>
+              </LinearGradient>
             </TouchableOpacity>
           );
         })}
@@ -527,14 +578,26 @@ function ProfileScreen() {
           </View>
         </View>
 
+        {/* SVG Progress Ring */}
+        <View style={{ alignItems: 'center', marginBottom: 28 }}>
+          <View style={{ width: 140, height: 140, alignItems: 'center', justifyContent: 'center' }}>
+            <Svg width={140} height={140} style={{ position: 'absolute' }}>
+              <Circle cx={70} cy={70} r={60} stroke='rgba(255,255,255,0.06)' strokeWidth={8} fill='none' />
+              <Circle cx={70} cy={70} r={60} stroke={T.acc} strokeWidth={8} fill='none' strokeDasharray={376} strokeDashoffset={94} strokeLinecap='round' transform='rotate(-90 70 70)' />
+            </Svg>
+            <Text style={{ fontSize: 28, fontWeight: '800', color: T.acc }}>75%</Text>
+            <Text style={{ fontSize: 9, color: T.mut, letterSpacing: 2, textTransform: 'uppercase', fontWeight: '700' }}>Score</Text>
+          </View>
+        </View>
+
         {/* Stat Cards */}
         <View style={{ flexDirection: 'row', marginBottom: 28, gap: 10 }}>
           {STATS.map(function(s, i) {
             return (
-              <View key={i} style={{ flex: 1, backgroundColor: T.surf, borderRadius: 18, padding: 14, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)' }}>
+              <LinearGradient key={i} colors={[T.surfH, T.bg]} style={{ flex: 1, borderRadius: 18, padding: 14, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)' }}>
                 <Text style={{ fontSize: 20, fontWeight: '800', color: T.acc }}>{s.value}</Text>
                 <Text style={{ fontSize: 10, color: T.mut, marginTop: 4, textAlign: 'center', lineHeight: 14 }}>{s.label}</Text>
-              </View>
+              </LinearGradient>
             );
           })}
         </View>

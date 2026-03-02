@@ -260,6 +260,8 @@ REQUIREMENTS:
    import { View, Text, TouchableOpacity, ScrollView, SafeAreaView, Modal, TextInput, Alert, Dimensions } from 'react-native';
    import { StatusBar } from 'expo-status-bar';
    import { Ionicons } from '@expo/vector-icons';
+   import { LinearGradient } from 'expo-linear-gradient';
+   import Svg, { Circle } from 'react-native-svg';
 
 2. THREE TABS matching the blueprint above. Name them appropriately for the category. Keep a bottom tab bar with Ionicons icons (outline for inactive, filled for active).
 
@@ -269,12 +271,13 @@ REQUIREMENTS:
       { position:'absolute', width:220, height:220, borderRadius:110, borderWidth:1, borderColor:'rgba(acc,0.04)' }
    b) Trend badge: row with { backgroundColor:rgba(acc,0.1), borderRadius:20, paddingHorizontal:12, paddingVertical:4, borderWidth:1, borderColor:rgba(acc,0.2) } + Ionicons "trending-up" + fontSize:10 fontWeight:'700' text
    c) Micro-labels: { fontSize:10, letterSpacing:3, textTransform:'uppercase', fontWeight:'800', color:T.acc }
-   d) Luxury cards: { backgroundColor:T.surf, borderRadius:18, borderWidth:1, borderColor:rgba(255,255,255,0.06), padding:20 }
+   d) Luxury gradient cards: wrap card content in <LinearGradient colors={[T.surfH, T.bg]} style={{borderRadius:18,borderWidth:1,borderColor:'rgba(255,255,255,0.06)',padding:20}}> instead of a plain View with backgroundColor
    e) Glowing status dots: { width:8, height:8, borderRadius:4, backgroundColor:statusColor, shadowColor:statusColor, shadowOpacity:0.8, shadowRadius:8, elevation:4 }
    f) Bar charts: flexDirection:'row', alignItems:'flex-end', gap:4/6 — each bar is a View with varying height (use number for height, not string), borderRadius:4, backgroundColor:T.acc, opacity varies from 0.15 to 1.0
    g) Glass panels: { backgroundColor:'rgba(255,255,255,0.05)', borderWidth:1, borderColor:'rgba(255,255,255,0.1)', borderRadius:18, padding:20 }
    h) CTA button: { backgroundColor:T.acc, height:56, borderRadius:16, flexDirection:'row', alignItems:'center', justifyContent:'center' } + Ionicons icon + uppercase tracking text color:#000 or #fff depending on accent
    i) Bottom nav: { borderTopWidth:1, borderTopColor:rgba(acc,0.12), backgroundColor:T.surf } — micro-label { fontSize:10, fontWeight:'700', letterSpacing:1.5, textTransform:'uppercase' }
+   j) SVG circular progress ring: <Svg width={140} height={140}><Circle cx={70} cy={70} r={60} stroke='rgba(255,255,255,0.08)' strokeWidth={8} fill='none'/><Circle cx={70} cy={70} r={60} stroke={T.acc} strokeWidth={8} fill='none' strokeDasharray={376} strokeDashoffset={376*(1-progress)} strokeLinecap='round' transform='rotate(-90 70 70)'/></Svg> with absolute overlay for center text
 
 4. FULL INTERACTIVITY — EVERY TouchableOpacity MUST have a non-empty onPress. A silent button is a bug.
    a) Primary list data managed via useState(INITIAL_ITEMS) — setItems for mutations
@@ -306,7 +309,7 @@ REQUIREMENTS:
    - var _showModal = useState(false); var showModal = _showModal[0]; var setShowModal = _showModal[1];
    - var _newText = useState(''); var newText = _newText[0]; var setNewText = _newText[1];
    - saveItem function: if (newText.trim()) { setItems(items.concat([{id:String(Date.now()), ...defaults, label:newText}])); setNewText(''); setShowModal(false); }
-   - Only @expo/vector-icons for icons. No other external libraries. No expo-linear-gradient or react-native-svg.
+   - Use @expo/vector-icons for icons, expo-linear-gradient for gradient cards/overlays, react-native-svg for circular progress rings. No other external libraries.
 
 Output ONLY the complete App.tsx source code starting with "import { useState }".`;
 

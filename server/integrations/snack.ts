@@ -28,7 +28,7 @@ export async function publishToSnack(project: Project, appCode?: string): Promis
           manifest: {
             name,
             description,
-            sdkVersion: "51.0.0",
+            sdkVersion: "54.0.0",
           },
           code: {
             "App.js": {
@@ -37,8 +37,10 @@ export async function publishToSnack(project: Project, appCode?: string): Promis
             },
           },
           dependencies: {
-            "expo-status-bar": "~1.12.1",
+            "expo-status-bar": "~2.0.1",
             "@expo/vector-icons": "^14.0.0",
+            "expo-linear-gradient": "~14.0.2",
+            "react-native-svg": "~15.8.0",
           },
         }),
       });
@@ -68,10 +70,12 @@ export async function publishToSnack(project: Project, appCode?: string): Promis
       platform: "ios",
       name,
       description,
-      sdkVersion: "51.0.0",
+      sdkVersion: "54.0.0",
       dependencies: JSON.stringify({
-        "expo-status-bar": "~1.12.1",
+        "expo-status-bar": "~2.0.1",
         "@expo/vector-icons": "^14.0.0",
+        "expo-linear-gradient": "~14.0.2",
+        "react-native-svg": "~15.8.0",
       }),
       code,
     });

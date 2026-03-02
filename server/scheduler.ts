@@ -296,17 +296,17 @@ export function getSchedulerStatus() {
 async function backfillSnackPreviews(): Promise<void> {
   try {
     const allProjects = await storage.getProjects();
-    // Only republish projects that still have the old long URL-parameter format
+    // Republish ALL projects with snack URLs — existing ones used SDK 51, now upgrading to SDK 54
     const toUpdate = allProjects.filter(
-      (p) => p.status !== "killed" && p.snackUrl && p.snackUrl.includes("?platform=")
+      (p) => p.status !== "killed" && p.snackUrl != null
     );
 
     if (toUpdate.length === 0) {
-      console.log("[Scheduler] Snack backfill: all projects already have short snack IDs");
+      console.log("[Scheduler] Snack backfill: no projects with snack URLs to update");
       return;
     }
 
-    console.log(`[Scheduler] Snack backfill: republishing ${toUpdate.length} projects with old-format URLs...`);
+    console.log(`[Scheduler] Snack backfill (SDK 51→54): republishing ${toUpdate.length} projects...`);
 
     for (const p of toUpdate) {
       try {
@@ -322,7 +322,7 @@ async function backfillSnackPreviews(): Promise<void> {
       await new Promise((resolve) => setTimeout(resolve, 1500));
     }
 
-    console.log("[Scheduler] Snack backfill complete");
+    console.log("[Scheduler] Snack backfill complete — all projects now on SDK 54");
   } catch (err) {
     console.error("[Scheduler] Snack backfill failed:", err);
   }
