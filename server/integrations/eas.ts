@@ -90,6 +90,20 @@ export function toExpoSlug(name: string): string {
     .slice(0, 50);
 }
 
+async function listExpoApps(accountName: string): Promise<{ id: string; slug: string; fullName: string }[]> {
+  try {
+    const data = await expoGraphQL<{
+      account: { byName: { apps: { id: string; slug: string; fullName: string }[] } | null };
+    }>(
+      `query ListApps($name: String!) { account { byName(accountName: $name) { apps(limit: 50, offset: 0) { id slug fullName } } } }`,
+      { name: accountName }
+    );
+    return data.account?.byName?.apps ?? [];
+  } catch {
+    return [];
+  }
+}
+
 async function findOrCreateExpoApp(project: Project): Promise<{ appId: string; fullName: string; accountName: string } | null> {
   try {
     const account = await getExpoAccount();
@@ -99,6 +113,18 @@ async function findOrCreateExpoApp(project: Project): Promise<{ appId: string; f
     if (!app) {
       console.log(`[EAS] Creating Expo project "${slug}" under @${account.name}...`);
       app = await createExpoApp(account.id, slug);
+
+      // If creation fails (likely 50-project limit), reuse an existing atlas project
+      if (!app) {
+        console.warn(`[EAS] Project creation failed. Reusing an existing Expo project for "${project.name}"...`);
+        const allApps = await listExpoApps(account.name);
+        // Pick the first available app that isn't one of our known-active ones
+        const reusable = allApps.find(a => a.slug !== "budget-planner" && a.slug !== "sleep-cycle-alarm" && a.slug !== "local-event-planner" && a.slug !== "home-chef-assistant" && a.slug !== "smart-grocery-buddy");
+        if (reusable) {
+          console.log(`[EAS] Reusing Expo project "${reusable.fullName}" for "${project.name}"`);
+          app = { id: reusable.id, fullName: reusable.fullName };
+        }
+      }
     } else {
       console.log(`[EAS] Found Expo project ${app.fullName} (${app.id})`);
     }
@@ -212,6 +238,7 @@ function generateExpoTemplate(project: Project): Record<string, string> {
 
 async function getPresignedUploadUrl(): Promise<{ url: string; headers: Record<string, string>; bucketKey: string } | null> {
   try {
+    // createUploadSession returns JSONObject! — no field selection allowed; the full object is returned inline
     const data = await expoGraphQL<{
       uploadSession: {
         createUploadSession: { url: string; headers: Record<string, string>; bucketKey: string };
@@ -219,7 +246,12 @@ async function getPresignedUploadUrl(): Promise<{ url: string; headers: Record<s
     }>(
       `mutation CreateUploadSession { uploadSession { createUploadSession(type: EAS_BUILD_GCS_PROJECT_SOURCES) } }`
     );
-    return data.uploadSession?.createUploadSession ?? null;
+    const session = data.uploadSession?.createUploadSession;
+    if (!session?.url) {
+      console.error("[EAS] createUploadSession returned no url:", JSON.stringify(session));
+      return null;
+    }
+    return session;
   } catch (err) {
     console.error("[EAS] getPresignedUploadUrl error:", err);
     return null;
@@ -283,7 +315,7 @@ async function createIosBuildJob(
   const rawQuery = `mutation CreateIosBuild($appId: ID!, $job: IosJobInput!, $metadata: BuildMetadataInput) {
      build {
        createIosBuild(appId: $appId, job: $job, metadata: $metadata) {
-         id status
+         build { id status platform }
        }
      }
    }`;
@@ -294,8 +326,7 @@ async function createIosBuildJob(
       type: "MANAGED",
       projectArchive: { type: "GCS", bucketKey },
       projectRootDirectory: ".",
-      distribution: "STORE",
-      buildProfile: "production",
+      simulator: true,
       mode: "BUILD",
     },
     metadata: {
@@ -303,7 +334,7 @@ async function createIosBuildJob(
       appIdentifier: project.bundleId,
       buildProfile: "production",
       workflow: "MANAGED",
-      distribution: "STORE",
+      simulator: true,
       appVersion: "1.0.0",
       appBuildVersion: "1",
       runWithNoWaitFlag: true,
@@ -321,7 +352,7 @@ async function createIosBuildJob(
     });
 
     const rawBody = await response.text();
-    let json: { data?: { build?: { createIosBuild?: { id: string; status: string } } }; errors?: { message: string }[] };
+    let json: { data?: { build?: { createIosBuild?: { build: { id: string; status: string; platform: string } } } }; errors?: { message: string }[] };
 
     try {
       json = JSON.parse(rawBody);
@@ -341,7 +372,7 @@ async function createIosBuildJob(
       return null;
     }
 
-    const build = json.data?.build?.createIosBuild;
+    const build = json.data?.build?.createIosBuild?.build;
     if (!build?.id) {
       console.error("[EAS] createIosBuild returned no build ID. Full response:", rawBody.slice(0, 1000));
       return null;
@@ -414,17 +445,15 @@ export async function triggerEASBuild(project: Project): Promise<string | null> 
     // 3. Generate + upload the minimal React Native source
     const bucketKey = await createAndUploadArchive(project);
     if (!bucketKey) {
-      console.error("[EAS] Source upload failed — storing project link only");
-      await storage.updateProject(project.id, { easBuildId: app.appId });
-      return app.appId;
+      console.error("[EAS] Source upload failed — will retry next cycle");
+      return null;
     }
 
     // 4. Trigger the cloud build
     const buildId = await createIosBuildJob(app.appId, bucketKey, project);
     if (!buildId) {
-      console.error("[EAS] Build creation failed — storing project link only");
-      await storage.updateProject(project.id, { easBuildId: app.appId });
-      return app.appId;
+      console.error("[EAS] Build creation failed — will retry next cycle");
+      return null;
     }
 
     // 5. Store the real build ID
@@ -445,6 +474,7 @@ export async function getEASBuildStatus(buildId: string): Promise<{
   logsUrl?: string;
   artifactUrl?: string;
   completedAt?: string;
+  errorMessage?: string;
 } | null> {
   if (!EXPO_TOKEN || !buildId) return null;
 
@@ -455,16 +485,18 @@ export async function getEASBuildStatus(buildId: string): Promise<{
           id: string;
           status: string;
           platform: string;
-          logsPageUrl?: string;
-          artifacts?: { buildUrl?: string };
+          logFiles?: string[];
+          artifacts?: { buildUrl?: string; applicationArchiveUrl?: string };
           completedAt?: string;
+          error?: { errorCode: string; message: string } | null;
         } | null;
       };
     }>(
       `query GetBuild($buildId: ID!) {
          builds { byId(buildId: $buildId) {
-           id status platform logsPageUrl completedAt
-           artifacts { buildUrl }
+           id status platform logFiles completedAt
+           artifacts { buildUrl applicationArchiveUrl }
+           error { errorCode message }
          }}
        }`,
       { buildId }
@@ -476,9 +508,10 @@ export async function getEASBuildStatus(buildId: string): Promise<{
     return {
       status: build.status,
       platform: build.platform,
-      logsUrl: build.logsPageUrl,
-      artifactUrl: build.artifacts?.buildUrl,
+      logsUrl: build.logFiles?.[0],
+      artifactUrl: build.artifacts?.applicationArchiveUrl ?? build.artifacts?.buildUrl,
       completedAt: build.completedAt,
+      errorMessage: build.error?.message,
     };
   } catch {
     return null;

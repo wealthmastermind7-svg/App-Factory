@@ -88,22 +88,31 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
     } else {
       const { system, user } = getAgentPrompt(agentName, project);
 
-      const response = await fetch(MOONSHOT_API, {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${MOONSHOT_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "moonshot-v1-8k",
-          messages: [
-            { role: "system", content: system },
-            { role: "user", content: user },
-          ],
-          temperature: 0.7,
-          max_tokens: 1024,
-        }),
-      });
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 90_000);
+
+      let response: Response;
+      try {
+        response = await fetch(MOONSHOT_API, {
+          signal: controller.signal,
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${MOONSHOT_KEY}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: "moonshot-v1-8k",
+            messages: [
+              { role: "system", content: system },
+              { role: "user", content: user },
+            ],
+            temperature: 0.7,
+            max_tokens: 1024,
+          }),
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
 
       if (!response.ok) {
         const errText = await response.text();
@@ -168,6 +177,7 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
         // Trigger native EAS cloud build
         const buildId = await triggerEASBuild(freshProject);
         if (buildId) {
+          await storage.updateProject(project.id, { phase: "building", runStatus: "idle" });
           await storage.createLog({
             projectId: project.id,
             agent: "VulcanExpoBuilder",
@@ -176,6 +186,9 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
             level: "info",
             output: null,
           });
+        } else {
+          // Upload or build creation failed — mark error so scheduler retries
+          await storage.updateProject(project.id, { runStatus: "error" });
         }
       }
     } else if (phase === "marketing") {
@@ -220,6 +233,12 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
         level: "error",
         output: null,
       });
+      return;
+    }
+
+    // Don't auto-advance if this phase set runStatus to error (needs retry)
+    if (freshProject.runStatus === "error") {
+      console.log(`[Engine] ${freshProject.name} phase ${phase} set error — skipping auto-advance, waiting for retry`);
       return;
     }
 

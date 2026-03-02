@@ -137,13 +137,15 @@ async function runHealthCheck(): Promise<void> {
               : `Logs: ${buildStatus.logsUrl ?? "N/A"}`,
           });
         } else if (buildStatus.status === "ERRORED" || buildStatus.status === "CANCELLED") {
-          console.warn(`[Scheduler] EAS build ${buildStatus.status} for "${p.name}" — marking error`);
-          await storage.updateProject(p.id, { runStatus: "error" });
+          const errMsg = buildStatus.errorMessage ?? "check EAS dashboard for details";
+          console.warn(`[Scheduler] EAS build ${buildStatus.status} for "${p.name}" — ${errMsg}`);
+          // Reset to ready_for_eas so scheduler can re-trigger a fresh build
+          await storage.updateProject(p.id, { runStatus: "error", phase: "ready_for_eas", easBuildId: null });
           await storage.createLog({
             projectId: p.id,
             agent: "Scheduler",
             phase: "building",
-            message: `EAS build ${buildStatus.status.toLowerCase()} — check EAS dashboard for details`,
+            message: `EAS build ${buildStatus.status.toLowerCase()}: ${errMsg}`,
             level: "error",
             output: buildStatus.logsUrl ? `EAS build logs: ${buildStatus.logsUrl}` : null,
           });
@@ -155,26 +157,30 @@ async function runHealthCheck(): Promise<void> {
       }
     }
 
-    // Re-fire broken auto-pilot chains
+    // Re-fire broken auto-pilot chains (idle or errored with retries remaining)
     const runningCount = await storage.countRunningProjects();
     if (runningCount < MAX_PARALLEL) {
       const stalled = allProjects.filter(
         (p) =>
           p.autopilot === true &&
           p.status === "active" &&
-          p.runStatus === "idle" &&
-          p.phase !== "uploaded"
+          (p.runStatus === "idle" || p.runStatus === "error") &&
+          (p.failures ?? 0) < 3 &&
+          p.phase !== "uploaded" &&
+          p.phase !== "building"  // building is managed by EAS poll, not re-fire
       );
 
       for (const p of stalled) {
         const updatedAt = p.updatedAt ? new Date(p.updatedAt).getTime() : 0;
-        const idleFor = now - updatedAt;
+        const stalledFor = now - updatedAt;
+        const threshold = p.runStatus === "error" ? 2 * 60 * 1000 : 5 * 60 * 1000;
 
-        if (idleFor > 5 * 60 * 1000) {
+        if (stalledFor > threshold) {
           const currentRunning = await storage.countRunningProjects();
           if (currentRunning >= MAX_PARALLEL) break;
 
-          console.log(`[Scheduler] Re-firing stalled auto-pilot: "${p.name}" at phase ${p.phase}`);
+          console.log(`[Scheduler] Re-firing ${p.runStatus} auto-pilot: "${p.name}" at phase ${p.phase}`);
+          await storage.updateProject(p.id, { runStatus: "idle" });
           runAgent(p, p.phase).catch((err) =>
             console.error(`[Scheduler] Re-fire failed for ${p.name}:`, err)
           );

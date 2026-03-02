@@ -1,5 +1,7 @@
 import forge from "node-forge";
 import { webcrypto } from "crypto";
+import { readFileSync, writeFileSync, existsSync } from "fs";
+import { mkdirSync } from "fs";
 
 const ASC_API = "https://api.appstoreconnect.apple.com/v1";
 const EAS_GRAPHQL = "https://api.expo.dev/graphql";
@@ -11,6 +13,35 @@ const ASC_PRIVATE_KEY = process.env.ASC_PRIVATE_KEY;
 const APPLE_TEAM_ID = "K48UPLLVU9";
 const APPLE_TEAM_NAME = "ADAM CHAMUNORWA MUPINDA";
 const EAS_ACCOUNT_ID = "1494266a-cc24-4253-a557-673652a2e768";
+
+const CERT_STORE_PATH = "./data/atlas-cert-store.json";
+
+interface CertStore {
+  p12Base64: string;
+  p12Password: string;
+  ascCertId: string;
+  ascCertSerial: string;
+  easCertId?: string;
+  savedAt: string;
+}
+
+function loadCertStore(): CertStore | null {
+  try {
+    if (existsSync(CERT_STORE_PATH)) {
+      return JSON.parse(readFileSync(CERT_STORE_PATH, "utf8")) as CertStore;
+    }
+  } catch {}
+  return null;
+}
+
+function saveCertStore(store: CertStore): void {
+  try {
+    mkdirSync("./data", { recursive: true });
+    writeFileSync(CERT_STORE_PATH, JSON.stringify(store, null, 2), "utf8");
+  } catch (err) {
+    console.error("[AppleCreds] Failed to save cert store:", err);
+  }
+}
 
 interface CredCache {
   easCertId: string | null;
@@ -177,6 +208,57 @@ async function uploadCertToEAS(p12Base64: string, password: string): Promise<str
   }
 }
 
+// ── Fetch existing distribution certificates from EAS ─────────────────────
+
+async function fetchExistingEASCerts(): Promise<{ id: string; serialNumber: string } | null> {
+  try {
+    const data = await expoGraphQL<{
+      account: {
+        byName: {
+          appleDistributionCertificates: { id: string; serialNumber: string }[];
+        };
+      };
+    }>(
+      `query GetCerts($accountName: String!) {
+         account { byName(accountName: $accountName) {
+           appleDistributionCertificates { id serialNumber }
+         }}
+       }`,
+      { accountName: "cerolauto" }
+    );
+    const certs = data.account?.byName?.appleDistributionCertificates ?? [];
+    if (certs.length > 0) {
+      console.log(`[AppleCreds] Found ${certs.length} existing EAS distribution cert(s), using: ${certs[0].id}`);
+      return certs[0];
+    }
+    return null;
+  } catch (err) {
+    console.error("[AppleCreds] fetchExistingEASCerts error:", err);
+    return null;
+  }
+}
+
+// ── Fetch existing Apple ASC certificate (when 409 on create) ─────────────
+
+async function fetchExistingASCCert(): Promise<{ ascCertId: string; certContent: string; serialNumber: string } | null> {
+  try {
+    const res = await ascFetch("/certificates?filter[certificateType]=IOS_DISTRIBUTION");
+    if (!res.ok) return null;
+    const data = await res.json() as {
+      data: { id: string; attributes: { certificateContent: string; serialNumber: string } }[];
+    };
+    const cert = data.data?.[0];
+    if (cert) {
+      console.log(`[AppleCreds] Found existing Apple distribution cert: ${cert.id} (serial: ${cert.attributes.serialNumber})`);
+      return { ascCertId: cert.id, certContent: cert.attributes.certificateContent, serialNumber: cert.attributes.serialNumber };
+    }
+    return null;
+  } catch (err) {
+    console.error("[AppleCreds] fetchExistingASCCert error:", err);
+    return null;
+  }
+}
+
 // ── Public: Ensure distribution certificate exists ─────────────────────────
 
 export async function ensureDistributionCertificate(): Promise<{ easCertId: string } | null> {
@@ -191,13 +273,77 @@ export async function ensureDistributionCertificate(): Promise<{ easCertId: stri
   }
 
   try {
+    // 1. Check persistent cert store (survives server restarts)
+    const stored = loadCertStore();
+    if (stored) {
+      console.log(`[AppleCreds] Found persisted cert store (ascCertId: ${stored.ascCertId})`);
+      // If it already has an EAS cert ID, use it directly
+      if (stored.easCertId) {
+        cache.easCertId = stored.easCertId;
+        cache.ascCertId = stored.ascCertId;
+        cache.ascCertSerial = stored.ascCertSerial;
+        console.log(`[AppleCreds] Distribution certificate ready (from store). EAS: ${stored.easCertId}`);
+        return { easCertId: stored.easCertId };
+      }
+      // Has p12 but no EAS cert yet — re-upload to EAS
+      console.log("[AppleCreds] Stored cert has no EAS ID — re-uploading p12 to EAS...");
+      const easCertId = await uploadCertToEAS(stored.p12Base64, stored.p12Password);
+      if (easCertId) {
+        stored.easCertId = easCertId;
+        saveCertStore(stored);
+        cache.easCertId = easCertId;
+        cache.ascCertId = stored.ascCertId;
+        cache.ascCertSerial = stored.ascCertSerial;
+        console.log(`[AppleCreds] Distribution certificate ready (re-uploaded). EAS: ${easCertId}`);
+        return { easCertId };
+      }
+    }
+
+    // 2. Try to reuse an already-uploaded EAS cert (no local store)
+    const existingEASCert = await fetchExistingEASCerts();
+    if (existingEASCert) {
+      cache.easCertId = existingEASCert.id;
+      const ascCert = await fetchExistingASCCert();
+      if (ascCert) {
+        cache.ascCertId = ascCert.ascCertId;
+        cache.ascCertSerial = ascCert.serialNumber;
+      }
+      console.log(`[AppleCreds] Distribution certificate ready (reused from EAS). EAS: ${existingEASCert.id}`);
+      return { easCertId: existingEASCert.id };
+    }
+
+    // 3. Create a brand new cert via Apple ASC with fresh key pair
     const { privateKeyPem, csrBase64 } = generateKeyAndCSR();
     const appleResult = await submitCSRToApple(csrBase64);
-    if (!appleResult) return null;
+
+    if (!appleResult) {
+      console.error("[AppleCreds] Apple CSR failed — no slots available or API error. Cannot proceed.");
+      return null;
+    }
 
     const { p12Base64, password } = buildP12(appleResult.certContent, privateKeyPem);
+
+    // Persist p12 immediately so restarts can re-use it
+    saveCertStore({
+      p12Base64,
+      p12Password: password,
+      ascCertId: appleResult.ascCertId,
+      ascCertSerial: appleResult.serialNumber,
+      savedAt: new Date().toISOString(),
+    });
+
     const easCertId = await uploadCertToEAS(p12Base64, password);
     if (!easCertId) return null;
+
+    // Update store with EAS cert ID
+    saveCertStore({
+      p12Base64,
+      p12Password: password,
+      ascCertId: appleResult.ascCertId,
+      ascCertSerial: appleResult.serialNumber,
+      easCertId,
+      savedAt: new Date().toISOString(),
+    });
 
     cache.easCertId = easCertId;
     cache.ascCertId = appleResult.ascCertId;
