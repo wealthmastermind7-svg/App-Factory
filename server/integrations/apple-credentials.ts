@@ -640,3 +640,69 @@ export async function ensureIosAppBuildCredentials(
     return null;
   }
 }
+
+// ── App Store Connect app lookup / creation ────────────────────────────────
+
+async function lookupASCAppId(bundleId: string): Promise<string | null> {
+  try {
+    const res = await ascFetch(`/apps?filter[bundleId]=${encodeURIComponent(bundleId)}&fields[apps]=id,bundleId`);
+    if (!res.ok) return null;
+    const data = await res.json() as { data: { id: string }[] };
+    return data.data?.[0]?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function createASCApp(bundleId: string, appName: string): Promise<string | null> {
+  try {
+    const res = await ascFetch("/apps", {
+      method: "POST",
+      body: JSON.stringify({
+        data: {
+          type: "apps",
+          attributes: {
+            bundleId,
+            name: appName.slice(0, 30),
+            primaryLocale: "en-US",
+            sku: bundleId.replace(/\./g, "-").slice(0, 50),
+            usesThirdPartyContent: false,
+          },
+        },
+      }),
+    });
+
+    if (res.status === 409 || res.status === 422) {
+      console.log(`[AppleCreds] ASC app may already exist for ${bundleId}, looking up...`);
+      return lookupASCAppId(bundleId);
+    }
+
+    if (!res.ok) {
+      const err = await res.text();
+      console.error(`[AppleCreds] createASCApp failed ${res.status}: ${err.slice(0, 300)}`);
+      return null;
+    }
+
+    const data = await res.json() as { data: { id: string } };
+    console.log(`[AppleCreds] ASC app created: ${data.data.id} for ${bundleId}`);
+    return data.data.id;
+  } catch (err) {
+    console.error("[AppleCreds] createASCApp error:", err);
+    return null;
+  }
+}
+
+export async function ensureASCApp(bundleId: string, appName: string): Promise<string | null> {
+  if (!ASC_KEY_ID || !ASC_ISSUER_ID || !ASC_PRIVATE_KEY) {
+    console.warn("[AppleCreds] ASC credentials missing — cannot ensure ASC app");
+    return null;
+  }
+
+  const existing = await lookupASCAppId(bundleId);
+  if (existing) {
+    console.log(`[AppleCreds] Found existing ASC app: ${existing} for ${bundleId}`);
+    return existing;
+  }
+
+  return createASCApp(bundleId, appName);
+}

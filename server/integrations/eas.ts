@@ -13,6 +13,11 @@ import {
 const execFileAsync = promisify(execFile);
 const EAS_GRAPHQL = "https://api.expo.dev/graphql";
 const EXPO_TOKEN = process.env.EXPO_TOKEN;
+const ASC_KEY_ID = process.env.ASC_KEY_ID;
+const ASC_ISSUER_ID = process.env.ASC_ISSUER_ID;
+const ASC_PRIVATE_KEY = process.env.ASC_PRIVATE_KEY;
+
+const EAS_CLI = path.join(process.cwd(), "node_modules", ".bin", "eas");
 
 async function expoGraphQL<T = unknown>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
   const response = await fetch(EAS_GRAPHQL, {
@@ -114,12 +119,14 @@ async function findOrCreateExpoApp(project: Project): Promise<{ appId: string; f
       console.log(`[EAS] Creating Expo project "${slug}" under @${account.name}...`);
       app = await createExpoApp(account.id, slug);
 
-      // If creation fails (likely 50-project limit), reuse an existing atlas project
       if (!app) {
         console.warn(`[EAS] Project creation failed. Reusing an existing Expo project for "${project.name}"...`);
         const allApps = await listExpoApps(account.name);
-        // Pick the first available app that isn't one of our known-active ones
-        const reusable = allApps.find(a => a.slug !== "budget-planner" && a.slug !== "sleep-cycle-alarm" && a.slug !== "local-event-planner" && a.slug !== "home-chef-assistant" && a.slug !== "smart-grocery-buddy");
+        const reusable = allApps.find(a =>
+          a.slug !== "budget-planner" && a.slug !== "sleep-cycle-alarm" &&
+          a.slug !== "local-event-planner" && a.slug !== "home-chef-assistant" &&
+          a.slug !== "smart-grocery-buddy"
+        );
         if (reusable) {
           console.log(`[EAS] Reusing Expo project "${reusable.fullName}" for "${project.name}"`);
           app = { id: reusable.id, fullName: reusable.fullName };
@@ -139,10 +146,72 @@ async function findOrCreateExpoApp(project: Project): Promise<{ appId: string; f
 
 // ── Source code generation ─────────────────────────────────────────────────
 
-function generateExpoTemplate(project: Project): Record<string, string> {
+function generateExpoTemplate(project: Project, expoProjectId: string, isHeroTrack: boolean): Record<string, string> {
   const slug = toExpoSlug(project.name);
   const appName = project.name;
   const description = (project.description ?? "Coming soon").slice(0, 150);
+
+  const easJson = isHeroTrack
+    ? {
+        cli: { version: ">= 10.0.0", appVersionSource: "local" },
+        build: {
+          production: {
+            ios: {
+              buildConfiguration: "Release",
+              distribution: "store",
+              credentialsSource: "remote",
+            },
+          },
+          preview: {
+            ios: {
+              simulator: true,
+            },
+          },
+        },
+        submit: {
+          production: {
+            ios: {
+              ascApiKeyIssuerId: "$ASC_ISSUER_ID",
+              ascApiKeyId: "$ASC_KEY_ID",
+            },
+          },
+        },
+      }
+    : {
+        cli: { version: ">= 10.0.0", appVersionSource: "local" },
+        build: {
+          production: {
+            ios: {
+              simulator: true,
+            },
+          },
+          preview: {
+            ios: {
+              simulator: true,
+            },
+          },
+        },
+      };
+
+  const workflowYaml = [
+    "name: iOS App Store",
+    "on:",
+    "  workflow_dispatch: {}",
+    "jobs:",
+    "  build_ios:",
+    "    name: Build iOS App Store",
+    "    type: build",
+    "    params:",
+    "      platform: ios",
+    "      profile: production",
+    "  submit_ios:",
+    "    name: Submit to App Store",
+    "    type: submit",
+    "    needs: [build_ios]",
+    "    params:",
+    "      platform: ios",
+    "      profile: production",
+  ].join("\n");
 
   return {
     "package.json": JSON.stringify({
@@ -180,20 +249,17 @@ function generateExpoTemplate(project: Project): Record<string, string> {
           package: project.bundleId,
           versionCode: 1,
         },
-      },
-    }, null, 2),
-
-    "eas.json": JSON.stringify({
-      cli: { version: ">= 10.0.0", appVersionSource: "local" },
-      build: {
-        production: {
-          ios: {
-            buildConfiguration: "Release",
-            credentialsSource: "remote",
+        extra: {
+          eas: {
+            projectId: expoProjectId,
           },
         },
       },
     }, null, 2),
+
+    "eas.json": JSON.stringify(easJson, null, 2),
+
+    ".eas/workflows/ios-appstore.yml": workflowYaml,
 
     "App.tsx": [
       `import { View, Text, StyleSheet, StatusBar } from 'react-native';`,
@@ -234,11 +300,33 @@ function generateExpoTemplate(project: Project): Record<string, string> {
   };
 }
 
-// ── Upload project archive to GCS ─────────────────────────────────────────
+// ── Write source files to temp dir ────────────────────────────────────────
+
+async function writeBuildFiles(project: Project, expoProjectId: string, isHeroTrack: boolean): Promise<string | null> {
+  const buildDir = `/tmp/atlas-builds/${project.id}`;
+
+  try {
+    await mkdir(buildDir, { recursive: true });
+    const files = generateExpoTemplate(project, expoProjectId, isHeroTrack);
+
+    for (const [filename, content] of Object.entries(files)) {
+      const filePath = path.join(buildDir, filename);
+      await mkdir(path.dirname(filePath), { recursive: true });
+      await writeFile(filePath, content, "utf8");
+    }
+
+    console.log(`[EAS] Build files written to ${buildDir}`);
+    return buildDir;
+  } catch (err) {
+    console.error("[EAS] writeBuildFiles error:", err);
+    return null;
+  }
+}
+
+// ── Upload project archive to GCS (experiment track) ─────────────────────
 
 async function getPresignedUploadUrl(): Promise<{ url: string; headers: Record<string, string>; bucketKey: string } | null> {
   try {
-    // createUploadSession returns JSONObject! — no field selection allowed; the full object is returned inline
     const data = await expoGraphQL<{
       uploadSession: {
         createUploadSession: { url: string; headers: Record<string, string>; bucketKey: string };
@@ -258,17 +346,10 @@ async function getPresignedUploadUrl(): Promise<{ url: string; headers: Record<s
   }
 }
 
-async function createAndUploadArchive(project: Project): Promise<string | null> {
-  const buildDir = `/tmp/atlas-builds/${project.id}`;
-  const archivePath = `/tmp/atlas-builds/${project.id}.tar.gz`;
+async function createAndUploadArchive(buildDir: string, projectId: string): Promise<string | null> {
+  const archivePath = `/tmp/atlas-builds/${projectId}.tar.gz`;
 
   try {
-    await mkdir(buildDir, { recursive: true });
-    const files = generateExpoTemplate(project);
-    for (const [filename, content] of Object.entries(files)) {
-      await writeFile(path.join(buildDir, filename), content, "utf8");
-    }
-
     await execFileAsync("tar", ["-czf", archivePath, "-C", buildDir, "."]);
     console.log(`[EAS] Archive created: ${archivePath}`);
 
@@ -300,12 +381,11 @@ async function createAndUploadArchive(project: Project): Promise<string | null> 
     console.error("[EAS] createAndUploadArchive error:", err);
     return null;
   } finally {
-    rm(buildDir, { recursive: true, force: true }).catch(() => {});
     rm(archivePath, { force: true }).catch(() => {});
   }
 }
 
-// ── Create the actual EAS build via GraphQL ────────────────────────────────
+// ── Create EAS build via GraphQL (experiment/simulator track) ────────────
 
 async function createIosBuildJob(
   appId: string,
@@ -363,12 +443,6 @@ async function createIosBuildJob(
 
     if (json.errors?.length) {
       console.error("[EAS] createIosBuild GraphQL errors:", json.errors.map((e) => e.message).join("; "));
-      console.error("[EAS] Full response:", rawBody.slice(0, 1000));
-      return null;
-    }
-
-    if (!response.ok) {
-      console.error(`[EAS] createIosBuild HTTP ${response.status}: ${rawBody.slice(0, 500)}`);
       return null;
     }
 
@@ -378,7 +452,7 @@ async function createIosBuildJob(
       return null;
     }
 
-    console.log(`[EAS] iOS build queued: ${build.id} (${build.status})`);
+    console.log(`[EAS] iOS simulator build queued: ${build.id} (${build.status})`);
     return build.id;
   } catch (err) {
     console.error("[EAS] createIosBuildJob error:", err);
@@ -386,7 +460,82 @@ async function createIosBuildJob(
   }
 }
 
-// ── Apple credential setup before build ───────────────────────────────────
+// ── EAS CLI build trigger (hero/App Store track) ──────────────────────────
+
+async function ensureEASProjectSecrets(buildDir: string): Promise<void> {
+  if (!ASC_KEY_ID || !ASC_ISSUER_ID || !ASC_PRIVATE_KEY || !EXPO_TOKEN) {
+    console.warn("[EAS] ASC secrets not set — skipping EAS secret registration");
+    return;
+  }
+
+  const secrets: [string, string, "string" | "file"][] = [
+    ["ASC_KEY_ID", ASC_KEY_ID, "string"],
+    ["ASC_ISSUER_ID", ASC_ISSUER_ID, "string"],
+    ["ASC_PRIVATE_KEY", ASC_PRIVATE_KEY, "string"],
+  ];
+
+  const env = { ...process.env, EXPO_TOKEN, CI: "1" };
+
+  for (const [name, value, type] of secrets) {
+    try {
+      await execFileAsync(
+        EAS_CLI,
+        ["secret:create", "--scope", "project", "--name", name, "--value", value, "--type", type, "--force", "--non-interactive"],
+        { cwd: buildDir, env }
+      );
+      console.log(`[EAS] Secret registered: ${name}`);
+    } catch (err) {
+      const msg = String(err);
+      if (msg.includes("already exists") || msg.includes("duplicate")) {
+        console.log(`[EAS] Secret ${name} already exists — skipping`);
+      } else {
+        console.warn(`[EAS] Could not register secret ${name}:`, msg.slice(0, 200));
+      }
+    }
+  }
+}
+
+async function triggerEASBuildViaCLI(buildDir: string): Promise<string | null> {
+  const env = { ...process.env, EXPO_TOKEN, CI: "1" };
+
+  try {
+    // Initialize git repo so EAS CLI can pack source
+    await execFileAsync("git", ["init"], { cwd: buildDir, env });
+    await execFileAsync("git", ["config", "user.email", "atlas@factory.ai"], { cwd: buildDir, env });
+    await execFileAsync("git", ["config", "user.name", "Atlas Factory"], { cwd: buildDir, env });
+    await execFileAsync("git", ["add", "."], { cwd: buildDir, env });
+    await execFileAsync("git", ["commit", "-m", "atlas-build"], { cwd: buildDir, env });
+    console.log(`[EAS] Git repo initialized in ${buildDir}`);
+  } catch (err) {
+    console.warn("[EAS] Git init warning (non-fatal):", String(err).slice(0, 200));
+  }
+
+  try {
+    console.log("[EAS] Triggering App Store build via EAS CLI...");
+    const { stdout } = await execFileAsync(
+      EAS_CLI,
+      ["build", "--platform", "ios", "--profile", "production", "--non-interactive", "--json", "--no-wait"],
+      { cwd: buildDir, env, timeout: 120_000 }
+    );
+
+    const parsed = JSON.parse(stdout.trim());
+    const builds = Array.isArray(parsed) ? parsed : [parsed];
+    const buildId = builds[0]?.id;
+
+    if (!buildId) {
+      console.error("[EAS CLI] No build ID in output:", stdout.slice(0, 500));
+      return null;
+    }
+
+    console.log(`[EAS CLI] App Store build queued: ${buildId}`);
+    return buildId;
+  } catch (err) {
+    console.error("[EAS CLI] eas build failed:", String(err).slice(0, 500));
+    return null;
+  }
+}
+
+// ── Apple credential setup before experiment build ────────────────────────
 
 async function setupAppleCredentials(
   appId: string,
@@ -423,48 +572,178 @@ async function setupAppleCredentials(
   return true;
 }
 
-// ── Public API ─────────────────────────────────────────────────────────────
+// ── App Store Connect submission (hero track) ────────────────────────────
 
-export async function triggerEASBuild(project: Project): Promise<string | null> {
-  if (!EXPO_TOKEN) {
-    console.warn("[EAS] EXPO_TOKEN not set — skipping");
+export async function triggerAppStoreSubmission(
+  buildId: string,
+  ascAppId: string,
+  buildDir: string,
+): Promise<string | null> {
+  if (!EXPO_TOKEN || !ASC_KEY_ID || !ASC_ISSUER_ID) {
+    console.warn("[EAS] Missing credentials for App Store submission");
     return null;
   }
 
+  const env = { ...process.env, EXPO_TOKEN, CI: "1" };
+
   try {
-    // 1. Ensure the Expo project exists
+    console.log(`[EAS] Submitting build ${buildId} to App Store Connect (ASC App ID: ${ascAppId})...`);
+
+    // Write a minimal eas.json with the submit profile using actual values
+    const submitEasJson = {
+      cli: { version: ">= 10.0.0" },
+      submit: {
+        production: {
+          ios: {
+            ascAppId,
+            ascApiKeyIssuerId: ASC_ISSUER_ID,
+            ascApiKeyId: ASC_KEY_ID,
+          },
+        },
+      },
+    };
+
+    // Update the eas.json in the build dir (it already exists; overwrite the submit section)
+    const easJsonPath = path.join(buildDir, "eas.json");
+    let existing: Record<string, unknown> = {};
+    try {
+      existing = JSON.parse(await readFile(easJsonPath, "utf8"));
+    } catch { /* start fresh */ }
+
+    await writeFile(easJsonPath, JSON.stringify({ ...existing, ...submitEasJson, submit: submitEasJson.submit }, null, 2), "utf8");
+
+    const { stdout } = await execFileAsync(
+      EAS_CLI,
+      ["submit", "--platform", "ios", "--id", buildId, "--profile", "production", "--non-interactive", "--json"],
+      { cwd: buildDir, env, timeout: 120_000 }
+    );
+
+    let parsed: { id?: string; submissionId?: string }[] | { id?: string; submissionId?: string };
+    try {
+      parsed = JSON.parse(stdout.trim());
+    } catch {
+      console.error("[EAS] submit JSON parse error:", stdout.slice(0, 300));
+      return null;
+    }
+
+    const entry = Array.isArray(parsed) ? parsed[0] : parsed;
+    const submissionId = entry?.id ?? entry?.submissionId;
+
+    if (!submissionId) {
+      console.error("[EAS] No submission ID in output:", stdout.slice(0, 300));
+      return null;
+    }
+
+    console.log(`[EAS] App Store submission queued: ${submissionId}`);
+    return submissionId;
+  } catch (err) {
+    console.error("[EAS] triggerAppStoreSubmission error:", String(err).slice(0, 500));
+    return null;
+  }
+}
+
+export async function getEASSubmissionStatus(submissionId: string): Promise<{
+  status: string;
+  errorMessage?: string;
+} | null> {
+  if (!EXPO_TOKEN || !submissionId) return null;
+
+  try {
+    const data = await expoGraphQL<{
+      submission: {
+        byId: {
+          id: string;
+          status: string;
+          platform: string;
+          error?: { errorCode: string; message: string } | null;
+        } | null;
+      };
+    }>(
+      `query GetSubmission($submissionId: ID!) {
+         submission { byId(submissionId: $submissionId) {
+           id status platform error { errorCode message }
+         }}
+       }`,
+      { submissionId }
+    );
+
+    const sub = data.submission?.byId;
+    if (!sub) return null;
+
+    return {
+      status: sub.status,
+      errorMessage: sub.error?.message,
+    };
+  } catch {
+    return null;
+  }
+}
+
+// ── Public API ─────────────────────────────────────────────────────────────
+
+export async function triggerEASBuild(project: Project): Promise<{ buildId: string | null; buildDir?: string }> {
+  if (!EXPO_TOKEN) {
+    console.warn("[EAS] EXPO_TOKEN not set — skipping");
+    return { buildId: null };
+  }
+
+  const isHeroTrack = project.track === "hero";
+
+  try {
     const app = await findOrCreateExpoApp(project);
     if (!app) {
       console.error("[EAS] Could not find or create Expo project");
-      return null;
+      return { buildId: null };
     }
 
-    // 2. Auto-provision Apple signing credentials
-    await setupAppleCredentials(app.appId, project.bundleId ?? `com.atlas.${toExpoSlug(project.name)}`, project.name);
-
-    // 3. Generate + upload the minimal React Native source
-    const bucketKey = await createAndUploadArchive(project);
-    if (!bucketKey) {
-      console.error("[EAS] Source upload failed — will retry next cycle");
-      return null;
+    const buildDir = await writeBuildFiles(project, app.appId, isHeroTrack);
+    if (!buildDir) {
+      console.error("[EAS] Failed to write build files");
+      return { buildId: null };
     }
 
-    // 4. Trigger the cloud build
-    const buildId = await createIosBuildJob(app.appId, bucketKey, project);
+    let buildId: string | null = null;
+
+    if (isHeroTrack) {
+      // Hero track: real App Store build via EAS CLI
+      console.log(`[EAS] Hero track — triggering real App Store build for "${project.name}"`);
+
+      // Register ASC secrets so the EAS cloud submission runner can access them
+      await ensureEASProjectSecrets(buildDir);
+
+      buildId = await triggerEASBuildViaCLI(buildDir);
+    } else {
+      // Experiment track: fast simulator build via GCS + GraphQL (unchanged)
+      console.log(`[EAS] Experiment track — triggering simulator build for "${project.name}"`);
+
+      await setupAppleCredentials(app.appId, project.bundleId ?? `com.atlas.${toExpoSlug(project.name)}`, project.name);
+
+      const bucketKey = await createAndUploadArchive(buildDir, project.id);
+      if (!bucketKey) {
+        console.error("[EAS] Source upload failed — will retry next cycle");
+        rm(buildDir, { recursive: true, force: true }).catch(() => {});
+        return { buildId: null };
+      }
+
+      buildId = await createIosBuildJob(app.appId, bucketKey, project);
+    }
+
     if (!buildId) {
       console.error("[EAS] Build creation failed — will retry next cycle");
-      return null;
+      rm(buildDir, { recursive: true, force: true }).catch(() => {});
+      return { buildId: null };
     }
 
-    // 5. Store the real build ID
     await storage.updateProject(project.id, { easBuildId: buildId });
 
     const buildUrl = `https://expo.dev/accounts/${app.accountName}/projects/${toExpoSlug(project.name)}/builds/${buildId}`;
     console.log(`[EAS] Build triggered for ${project.name}: ${buildUrl}`);
-    return buildId;
+
+    // Return buildDir for hero track so scheduler can use it for submission
+    return { buildId, buildDir: isHeroTrack ? buildDir : undefined };
   } catch (err) {
     console.error("[EAS] triggerEASBuild error:", err);
-    return null;
+    return { buildId: null };
   }
 }
 

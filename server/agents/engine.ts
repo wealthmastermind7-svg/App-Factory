@@ -175,7 +175,7 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
         }
 
         // Trigger native EAS cloud build
-        const buildId = await triggerEASBuild(freshProject);
+        const { buildId } = await triggerEASBuild(freshProject);
         if (buildId) {
           await storage.updateProject(project.id, { phase: "building", runStatus: "idle" });
           await storage.createLog({

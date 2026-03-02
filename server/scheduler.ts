@@ -1,17 +1,21 @@
 import { storage } from "./storage";
 import { runDiscovery } from "./discovery/scout";
 import { runAgent } from "./agents/engine";
-import { getEASBuildStatus } from "./integrations/eas";
+import { getEASBuildStatus, triggerEASBuild, triggerAppStoreSubmission, getEASSubmissionStatus } from "./integrations/eas";
+import { ensureASCApp } from "./integrations/apple-credentials";
 import { publishToSnack } from "./integrations/snack";
 
 const MAX_PARALLEL = 5;
-const DISCOVERY_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
-const HEALTH_CHECK_INTERVAL_MS = 90 * 1000; // 90 seconds
-const STUCK_THRESHOLD_MS = 10 * 60 * 1000; // 10 minutes
+const DISCOVERY_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const HEALTH_CHECK_INTERVAL_MS = 90 * 1000;
+const STUCK_THRESHOLD_MS = 10 * 60 * 1000;
 
 let lastDiscoveryAt: Date | null = null;
 let nextDiscoveryAt: Date | null = null;
 let discoveryRunning = false;
+
+// Track build dirs for hero projects so we can use them for submission
+const heroBuildDirs = new Map<string, string>();
 
 async function runDiscoveryAndPromote(): Promise<void> {
   if (discoveryRunning) {
@@ -63,6 +67,7 @@ async function runDiscoveryAndPromote(): Promise<void> {
           category: idea.category,
           runStatus: "idle",
           easBuildId: null,
+          easSubmissionId: null,
           autopilot: true,
         });
 
@@ -92,9 +97,9 @@ async function runDiscoveryAndPromote(): Promise<void> {
 async function runHealthCheck(): Promise<void> {
   try {
     const allProjects = await storage.getProjects();
+    const now = Date.now();
 
     // Fix stuck running projects
-    const now = Date.now();
     for (const p of allProjects) {
       if (p.runStatus === "running" && p.updatedAt) {
         const elapsed = now - new Date(p.updatedAt).getTime();
@@ -124,22 +129,64 @@ async function runHealthCheck(): Promise<void> {
         if (!buildStatus) continue;
 
         if (buildStatus.status === "FINISHED") {
-          console.log(`[Scheduler] EAS build FINISHED for "${p.name}" (${p.easBuildId}) — advancing to uploaded`);
-          await storage.updateProject(p.id, { phase: "uploaded", runStatus: "idle" });
-          await storage.createLog({
-            projectId: p.id,
-            agent: "Scheduler",
-            phase: "building",
-            message: `EAS build finished successfully${buildStatus.artifactUrl ? " — artifact ready" : ""}`,
-            level: "success",
-            output: buildStatus.artifactUrl
-              ? `Artifact URL: ${buildStatus.artifactUrl}\nLogs: ${buildStatus.logsUrl ?? "N/A"}`
-              : `Logs: ${buildStatus.logsUrl ?? "N/A"}`,
-          });
+          if (p.track === "hero") {
+            // Hero track: trigger App Store submission
+            console.log(`[Scheduler] EAS build FINISHED for hero app "${p.name}" — triggering App Store submission`);
+
+            const ascAppId = await ensureASCApp(p.bundleId, p.name);
+            const buildDir = heroBuildDirs.get(p.id) ?? `/tmp/atlas-builds/${p.id}`;
+
+            if (ascAppId) {
+              const submissionId = await triggerAppStoreSubmission(p.easBuildId!, ascAppId, buildDir);
+
+              if (submissionId) {
+                await storage.updateProject(p.id, {
+                  phase: "submitting",
+                  runStatus: "idle",
+                  easSubmissionId: submissionId,
+                });
+                await storage.createLog({
+                  projectId: p.id,
+                  agent: "Scheduler",
+                  phase: "building",
+                  message: `EAS build finished — App Store submission queued: ${submissionId}`,
+                  level: "success",
+                  output: buildStatus.artifactUrl ? `Build artifact: ${buildStatus.artifactUrl}` : null,
+                });
+                heroBuildDirs.delete(p.id);
+                continue;
+              }
+            }
+
+            // Fallback: can't submit, advance to uploaded anyway
+            console.warn(`[Scheduler] Could not trigger submission for "${p.name}" — advancing to uploaded`);
+            await storage.updateProject(p.id, { phase: "uploaded", runStatus: "idle" });
+            await storage.createLog({
+              projectId: p.id,
+              agent: "Scheduler",
+              phase: "building",
+              message: `EAS build finished — submission step skipped (no ASC App ID or submission failed)`,
+              level: "warn",
+              output: buildStatus.artifactUrl ? `Build artifact: ${buildStatus.artifactUrl}` : null,
+            });
+          } else {
+            // Experiment track: advance directly to uploaded
+            console.log(`[Scheduler] EAS build FINISHED for "${p.name}" — advancing to uploaded`);
+            await storage.updateProject(p.id, { phase: "uploaded", runStatus: "idle" });
+            await storage.createLog({
+              projectId: p.id,
+              agent: "Scheduler",
+              phase: "building",
+              message: `EAS simulator build finished successfully${buildStatus.artifactUrl ? " — artifact ready" : ""}`,
+              level: "success",
+              output: buildStatus.artifactUrl
+                ? `Artifact URL: ${buildStatus.artifactUrl}\nLogs: ${buildStatus.logsUrl ?? "N/A"}`
+                : `Logs: ${buildStatus.logsUrl ?? "N/A"}`,
+            });
+          }
         } else if (buildStatus.status === "ERRORED" || buildStatus.status === "CANCELLED") {
           const errMsg = buildStatus.errorMessage ?? "check EAS dashboard for details";
           console.warn(`[Scheduler] EAS build ${buildStatus.status} for "${p.name}" — ${errMsg}`);
-          // Reset to ready_for_eas so scheduler can re-trigger a fresh build
           await storage.updateProject(p.id, { runStatus: "error", phase: "ready_for_eas", easBuildId: null });
           await storage.createLog({
             projectId: p.id,
@@ -149,11 +196,54 @@ async function runHealthCheck(): Promise<void> {
             level: "error",
             output: buildStatus.logsUrl ? `EAS build logs: ${buildStatus.logsUrl}` : null,
           });
+          heroBuildDirs.delete(p.id);
         } else {
           console.log(`[Scheduler] EAS build status for "${p.name}": ${buildStatus.status}`);
         }
       } catch (err) {
         console.error(`[Scheduler] Build status poll error for ${p.name}:`, err);
+      }
+    }
+
+    // Poll App Store submission status for hero projects in "submitting" phase
+    const submittingProjects = allProjects.filter(
+      (p) => p.phase === "submitting" && p.easSubmissionId && p.status === "active"
+    );
+
+    for (const p of submittingProjects) {
+      try {
+        const submissionStatus = await getEASSubmissionStatus(p.easSubmissionId!);
+        if (!submissionStatus) continue;
+
+        if (submissionStatus.status === "COMPLETED") {
+          console.log(`[Scheduler] App Store submission COMPLETED for "${p.name}" — advancing to uploaded`);
+          await storage.updateProject(p.id, { phase: "uploaded", runStatus: "idle" });
+          await storage.createLog({
+            projectId: p.id,
+            agent: "Scheduler",
+            phase: "submitting",
+            message: `App Store submission completed — app is now in App Store Connect review`,
+            level: "success",
+            output: null,
+          });
+        } else if (submissionStatus.status === "ERRORED" || submissionStatus.status === "FAILED") {
+          const errMsg = submissionStatus.errorMessage ?? "check EAS dashboard for submission details";
+          console.warn(`[Scheduler] App Store submission ${submissionStatus.status} for "${p.name}": ${errMsg}`);
+          // Don't block the pipeline — advance to uploaded anyway
+          await storage.updateProject(p.id, { phase: "uploaded", runStatus: "idle" });
+          await storage.createLog({
+            projectId: p.id,
+            agent: "Scheduler",
+            phase: "submitting",
+            message: `App Store submission ${submissionStatus.status.toLowerCase()}: ${errMsg} — advancing to uploaded`,
+            level: "error",
+            output: null,
+          });
+        } else {
+          console.log(`[Scheduler] App Store submission status for "${p.name}": ${submissionStatus.status}`);
+        }
+      } catch (err) {
+        console.error(`[Scheduler] Submission status poll error for ${p.name}:`, err);
       }
     }
 
@@ -167,7 +257,8 @@ async function runHealthCheck(): Promise<void> {
           (p.runStatus === "idle" || p.runStatus === "error") &&
           (p.failures ?? 0) < 3 &&
           p.phase !== "uploaded" &&
-          p.phase !== "building"  // building is managed by EAS poll, not re-fire
+          p.phase !== "building" &&
+          p.phase !== "submitting"
       );
 
       for (const p of stalled) {
@@ -233,7 +324,6 @@ async function backfillSnackPreviews(): Promise<void> {
       } catch (err) {
         console.error(`[Scheduler] Snack backfill error for ${p.name}:`, err);
       }
-      // Rate limit: 1 per 1.5 seconds
       await new Promise((resolve) => setTimeout(resolve, 1500));
     }
 
@@ -246,28 +336,24 @@ async function backfillSnackPreviews(): Promise<void> {
 export function startScheduler(): void {
   console.log("[Scheduler] Starting Atlas autonomous factory scheduler...");
 
-  // Backfill Snack previews for existing projects after 10s
   setTimeout(() => {
     backfillSnackPreviews().catch((err) =>
       console.error("[Scheduler] Snack backfill failed:", err)
     );
   }, 10_000);
 
-  // Initial discovery after 30s to let server settle
   setTimeout(() => {
     runDiscoveryAndPromote().catch((err) =>
       console.error("[Scheduler] Initial discovery failed:", err)
     );
   }, 30_000);
 
-  // Discovery every 6 hours
   setInterval(() => {
     runDiscoveryAndPromote().catch((err) =>
       console.error("[Scheduler] Scheduled discovery failed:", err)
     );
   }, DISCOVERY_INTERVAL_MS);
 
-  // Health check every 90 seconds
   setInterval(() => {
     runHealthCheck().catch((err) =>
       console.error("[Scheduler] Health check failed:", err)

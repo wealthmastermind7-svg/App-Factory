@@ -17,6 +17,7 @@ export const projects = pgTable("projects", {
   category: text("category"),
   runStatus: text("run_status").notNull().default("idle"),
   easBuildId: text("eas_build_id"),
+  easSubmissionId: text("eas_submission_id"),
   snackUrl: text("snack_url"),
   autopilot: boolean("autopilot").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow(),
@@ -100,7 +101,7 @@ export const PHASES = [
   "research", "validation", "feasibility", "prd",
   "build", "review", "quality", "assets",
   "aso", "promo", "marketing", "ready_for_eas",
-  "building", "uploaded"
+  "building", "submitting", "uploaded"
 ] as const;
 
 export const AGENTS = [
