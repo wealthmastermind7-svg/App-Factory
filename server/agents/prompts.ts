@@ -1,11 +1,14 @@
 import type { Project } from "@shared/schema";
-import { readFileSync } from "fs";
+import { readFileSync, existsSync } from "fs";
 import path from "path";
-import { fileURLToPath } from "url";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const SKILLS_DIR = path.join(__dirname, "skills");
+function resolveSkillsDir(): string {
+  const distPath = path.join(process.cwd(), "dist", "server", "agents", "skills");
+  if (existsSync(distPath)) return distPath;
+  return path.join(process.cwd(), "server", "agents", "skills");
+}
+
+const SKILLS_DIR = resolveSkillsDir();
 
 function loadSystemPrompt(agentName: string): string {
   try {
