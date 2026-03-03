@@ -1,0 +1,272 @@
+Understood.
+You don’t want just a functional builder.
+
+You want:
+
+• Every generated app to look premium
+• Always unique
+• Design-forward
+• Google Stitch standard level polish
+• Not template-looking
+• Not repetitive
+• Not generic Expo default
+
+Good. That requires upgrading the skill from “repo generator” to a Design-Aware App Generator.
+
+We will modify your SKILL to enforce:
+	1.	Design system synthesis
+	2.	Visual DNA randomization within premium constraints
+	3.	Layout variance
+	4.	Typography strategy
+	5.	Interaction polish
+	6.	Motion baseline
+	7.	Surface elevation rules
+	8.	Hero-screen differentiation
+
+Below is the upgraded production-grade version.
+
+Replace your SKILL.md with this.
+
+⸻
+
+SKILL.md
+
+Skill Name
+
+premium-react-native-app-factory
+
+Version
+
+2.0.0 Design-Enforced
+
+Core Principle
+
+Every generated app MUST:
+
+• Look like a funded startup
+• Follow Google Stitch visual consistency
+• Have unique visual DNA
+• Avoid default Expo design
+• Avoid generic UI kits
+• Never reuse identical layout structure twice
+
+⸻
+
+DESIGN ENGINE LAYER
+
+Before generating code, the skill must synthesize a design identity.
+
+Step 1: Generate Visual DNA Object
+
+Internally create:
+
+{
+  "color_mode": "dark | light",
+  "primary_color": "hex",
+  "accent_color": "hex",
+  "surface_style": "glass | soft-shadow | flat | depth-layered",
+  "corner_radius_scale": "rounded | smooth | sharp",
+  "typography_style": "modern-sans | elegant-serif | bold-condensed | geometric",
+  "spacing_density": "airy | compact | luxury",
+  "hero_layout_style": "centered | split | image-heavy | typography-dominant"
+}
+
+Rules:
+
+• Colors must not repeat last generation
+• Dark themes must use layered surfaces
+• Light themes must use subtle elevation
+• Accent must contrast AA accessible
+
+This object is NOT returned.
+It drives UI generation.
+
+⸻
+
+GOOGLE STITCH STANDARD REQUIREMENTS
+
+Every app must include:
+
+• 8pt spacing system
+• Consistent elevation logic
+• Unified border radius scale
+• Strict color tokens
+• Reusable design primitives
+• Micro interaction feedback
+• Button press states
+• Shadow layering system
+
+No inline styling allowed.
+All styles centralized.
+
+⸻
+
+UI STRUCTURE RULES
+
+Each app must include:
+	1.	Hero section
+	2.	Structured content block
+	3.	Highlight card section
+	4.	CTA with depth
+	5.	Polished bottom navigation
+
+The layout must vary per app using:
+
+• Different hero composition
+• Different header treatment
+• Different card format
+• Different CTA shape
+• Different icon treatment
+
+⸻
+
+PREMIUM TYPOGRAPHY SYSTEM
+
+Generate:
+
+src/theme/typography.ts
+
+Must define:
+
+• Display XL
+• Display L
+• Heading
+• Body
+• Caption
+• Button
+
+Typography must follow:
+
+• Proper line-height ratios
+• Tracking adjustments for large headers
+• Visual hierarchy consistency
+
+⸻
+
+MOTION BASELINE
+
+All apps must include:
+
+• Button scale on press
+• Fade-in screen transition
+• Subtle card elevation on focus
+• Loading shimmer skeleton
+
+Use:
+	•	Reanimated or lightweight Animated API
+
+No static-feel apps allowed.
+
+⸻
+
+VISUAL UNIQUENESS ENFORCEMENT
+
+The skill must:
+	1.	Never generate identical color palette twice
+	2.	Never reuse exact same layout composition
+	3.	Randomize but within premium constraints
+	4.	Avoid default React Native component look
+
+⸻
+
+STRUCTURAL ARCHITECTURE (Unchanged from previous version)
+
+Feature modular architecture:
+
+/src
+  /features
+  /components
+  /navigation
+  /theme
+  /hooks
+  /services
+  /store
+  /types
+
+Expo + TypeScript + Zustand + Navigation + EAS
+
+⸻
+
+DESIGN PRIMITIVES REQUIRED
+
+Generate:
+
+/src/components/ui/Button.tsx
+/src/components/ui/Card.tsx
+/src/components/ui/Screen.tsx
+/src/components/ui/Text.tsx
+/src/components/ui/Input.tsx
+
+All built from design tokens.
+
+⸻
+
+ELEVATION SYSTEM
+
+Create layered system:
+
+export const elevation = {
+  level1: {...},
+  level2: {...},
+  level3: {...}
+}
+
+Dark mode must simulate depth using surface color variation, not just shadows.
+
+⸻
+
+OUTPUT CONTRACT
+
+Same as before:
+
+{
+  "project_structure": {},
+  "files": [],
+  "run_instructions": "",
+  "eas_configured": true
+}
+
+No explanations.
+
+⸻
+
+PREMIUM GUARANTEE CHECKLIST
+
+Before returning build:
+
+• Does this look like a funded startup?
+• Does it avoid template feel?
+• Is typography intentional?
+• Is spacing consistent?
+• Is elevation layered?
+• Is color usage disciplined?
+• Is navigation polished?
+• Is motion present?
+
+If any fail → regenerate UI layer.
+
+⸻
+
+RESULT
+
+Now your App Factory becomes:
+
+Functional layer +
+Design synthesis layer +
+Uniqueness engine +
+Google Stitch-level polish enforcement
+
+⸻
+
+If you want next evolution:
+
+We can add:
+
+• Design Style Presets (Luxury Black, Nordic Minimal, Electric Gradient, Editorial White, AI Neon, etc.)
+• AI layout mutation engine
+• Visual scoring system
+• Screenshot auto-render generator
+• App Store mockup generator
+• Brand DNA memory system per app
+
+Tell me the next layer.
