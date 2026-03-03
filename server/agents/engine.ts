@@ -6,6 +6,7 @@ import { generatePremiumAppCode } from "../integrations/app-template";
 import { syncRevenueCatMetrics, createRevenueCatApp } from "../integrations/revenuecat";
 import { uploadASCMetadata, findOrCreateASCApp } from "../integrations/asc";
 import { generateGeminiDesignSpec } from "../integrations/gemini-design";
+import { buildVulcanPrompt } from "./vulcan-expo-builder";
 import type { Project } from "@shared/schema";
 import { PHASES } from "@shared/schema";
 import { readFileSync } from "fs";
@@ -257,144 +258,14 @@ ${staticBlueprint}`;
     console.log(`[Engine] Gemini design unavailable, using static blueprint for "${project.name}"`);
   }
 
-  const ref3Section = DESIGN_REF_3 ? `\n\n=== REFERENCE DESIGN 3: Skill Learning Dashboard (deep purple + gold, glass cards, 2x2 grid, horizontal chips) ===\n${DESIGN_REF_3}` : "";
-  const designRefSection = DESIGN_REF_1 && DESIGN_REF_2
-    ? `\n\nYou are building apps at the quality level of Google Stitch-generated UI. Study these premium reference designs and extract their aesthetic patterns — decorative rings, luxury gradient cards, glowing status dots, bar chart visualizations, glass panels, SVG circular progress rings, micro-labels (10px uppercase tracking-widest), italic bold hero typography, and accent trend badges. Reproduce these quality patterns in React Native. CRITICAL: Each app must have its OWN unique layout structure — do NOT use the same hero+list+tabs pattern for every app. The Gemini design spec above defines this app's unique layout.\n\n=== REFERENCE DESIGN 1: Luxury Dashboard (gold accent, dark charcoal) ===\n${DESIGN_REF_1}\n\n=== REFERENCE DESIGN 2: Cinematic Fitness Tracker (purple accent, glass panels) ===\n${DESIGN_REF_2}${ref3Section}`
-    : "";
 
-  const systemPrompt = `You are an expert React Native developer building premium App Store apps. Each app you build has a UNIQUE visual identity — never copy a previous app's layout structure.${designRefSection}
-
-Output only clean, complete React Native source code with no markdown fences, no explanations, and no TypeScript type annotations.`;
-
-  const userPrompt = `Generate a complete, premium, fully-functional React Native App.tsx file.
-
-App Name: "${project.name}"
-Category: ${project.category ?? "utilities"}
-Description: ${(project.description ?? "").slice(0, 200)}
-
-LAYOUT BLUEPRINT — follow this exactly for structure and visual patterns:
-${blueprint}
-
-REQUIREMENTS:
-
-1. IMPORTS — use exactly these:
-   import { useState, useEffect, useRef } from 'react';
-   import { View, Text, TouchableOpacity, ScrollView, SafeAreaView, Modal, TextInput, Alert, Dimensions, Animated } from 'react-native';
-   import { StatusBar } from 'expo-status-bar';
-   import { Ionicons } from '@expo/vector-icons';
-   import { LinearGradient } from 'expo-linear-gradient';
-   import Svg, { Circle } from 'react-native-svg';
-   import AsyncStorage from '@react-native-async-storage/async-storage';
-   import * as Haptics from 'expo-haptics';
-
-2. THREE TABS matching the blueprint above. Name them appropriately for the category. Keep a bottom tab bar with Ionicons icons (outline for inactive, filled for active).
-
-3. GOOGLE STITCH DESIGN PATTERNS — use these in your components:
-   a) Decorative rings: TWO absolute-positioned Views behind hero metrics:
-      { position:'absolute', width:180, height:180, borderRadius:90, borderWidth:1, borderColor:'rgba(acc,0.06)' }
-      { position:'absolute', width:220, height:220, borderRadius:110, borderWidth:1, borderColor:'rgba(acc,0.04)' }
-   b) Trend badge: row with { backgroundColor:rgba(acc,0.1), borderRadius:20, paddingHorizontal:12, paddingVertical:4, borderWidth:1, borderColor:rgba(acc,0.2) } + Ionicons "trending-up" + fontSize:10 fontWeight:'700' text
-   c) Micro-labels: { fontSize:10, letterSpacing:3, textTransform:'uppercase', fontWeight:'800', color:T.acc }
-   d) Luxury gradient cards: wrap card content in <LinearGradient colors={[T.surfH, T.bg]} style={{borderRadius:18,borderWidth:1,borderColor:'rgba(255,255,255,0.06)',padding:20}}> instead of a plain View with backgroundColor
-   e) Glowing status dots: { width:8, height:8, borderRadius:4, backgroundColor:statusColor, shadowColor:statusColor, shadowOpacity:0.8, shadowRadius:8, elevation:4 }
-   f) Bar charts: flexDirection:'row', alignItems:'flex-end', gap:4/6 — each bar is a View with varying height (use number for height, not string), borderRadius:4, backgroundColor:T.acc, opacity varies from 0.15 to 1.0
-   g) Glass panels: { backgroundColor:'rgba(255,255,255,0.05)', borderWidth:1, borderColor:'rgba(255,255,255,0.1)', borderRadius:18, padding:20 }
-   h) CTA button: { backgroundColor:T.acc, height:56, borderRadius:16, flexDirection:'row', alignItems:'center', justifyContent:'center' } + Ionicons icon + uppercase tracking text color:#000 or #fff depending on accent
-   i) Bottom nav: { borderTopWidth:1, borderTopColor:rgba(acc,0.12), backgroundColor:T.surf } — micro-label { fontSize:10, fontWeight:'700', letterSpacing:1.5, textTransform:'uppercase' }
-   j) SVG circular progress ring: <Svg width={140} height={140}><Circle cx={70} cy={70} r={60} stroke='rgba(255,255,255,0.08)' strokeWidth={8} fill='none'/><Circle cx={70} cy={70} r={60} stroke={T.acc} strokeWidth={8} fill='none' strokeDasharray={376} strokeDashoffset={376*(1-progress)} strokeLinecap='round' transform='rotate(-90 70 70)'/></Svg> with absolute overlay for center text
-
-4. FULL INTERACTIVITY — EVERY TouchableOpacity MUST have a non-empty onPress. A silent button is a bug.
-   a) Primary list data managed via useState(INITIAL_ITEMS) — setItems for mutations
-   b) "+ Add" or primary action button: onPress={() => setShowModal(true)}
-   c) Each list item has a delete action: Ionicons "trash-outline" TouchableOpacity that calls setItems(items.filter(i => i.id !== item.id))
-   d) Hero metric recomputes live from state (e.g. done items count, items.length, etc.)
-   e) All menu/settings rows: onPress={() => Alert.alert(title, subtitle + ' — available in full version')}
-   f) Add New Modal:
-      <Modal visible={showModal} transparent={true} animationType="fade">
-        <View style={{position:'absolute',top:0,left:0,right:0,bottom:0,backgroundColor:'rgba(0,0,0,0.8)',justifyContent:'center',alignItems:'center',padding:24}}>
-          <View style={{backgroundColor:T.surf,borderRadius:24,padding:24,width:'100%'}}>
-            <Text style={{fontSize:18,fontWeight:'800',color:T.txt,marginBottom:16}}>Add New</Text>
-            <TextInput value={newText} onChangeText={setNewText} placeholder="Enter name..." placeholderTextColor={T.mut}
-              style={{backgroundColor:T.surfH,borderRadius:12,padding:14,color:T.txt,fontSize:16,borderWidth:1,borderColor:T.acc,marginBottom:16}} />
-            <TouchableOpacity onPress={saveItem} style={{backgroundColor:T.acc,borderRadius:12,padding:14,alignItems:'center',marginBottom:8}}>
-              <Text style={{fontSize:16,fontWeight:'800',color:'#000'}}>Save</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => setShowModal(false)} style={{padding:12,alignItems:'center'}}>
-              <Text style={{fontSize:14,color:T.mut}}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
-5. CODE STYLE:
-   - var T = { bg, surf, surfH, acc, txt, mut, pos, neg } theme object (use colors from blueprint)
-   - var for all data arrays. function() for event handlers. No TypeScript. No const/let for data.
-   - var _items = useState(INITIAL_ITEMS); var items = _items[0]; var setItems = _items[1];
-   - var _showModal = useState(false); var showModal = _showModal[0]; var setShowModal = _showModal[1];
-   - var _newText = useState(''); var newText = _newText[0]; var setNewText = _newText[1];
-   - var _completedDates = useState([]); var completedDates = _completedDates[0]; var setCompletedDates = _completedDates[1];
-   - var _streakCount = useState(0); var streakCount = _streakCount[0]; var setStreakCount = _streakCount[1];
-   - var _history = useState([20,35,28,55,42,68,35]); var history = _history[0]; var setHistory = _history[1];
-   - var scaleAnim = useRef(new Animated.Value(1)).current;
-   - saveItem function: if (newText.trim()) { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); setItems(items.concat([{id:String(Date.now()), ...defaults, label:newText}])); setNewText(''); setShowModal(false); }
-   - useEffect and useRef hooks are allowed alongside var pattern
-   - Use @expo/vector-icons for icons, expo-linear-gradient for gradient cards/overlays, react-native-svg for circular progress rings. No other external libraries.
-
-6. DATA PERSISTENCE — all mutable state must survive reload:
-   a) On App mount, load stored state:
-      useEffect(function() {
-        AsyncStorage.getItem('@items').then(function(v){ if(v) setItems(JSON.parse(v)); });
-        AsyncStorage.getItem('@completedDates').then(function(v){ if(v) setCompletedDates(JSON.parse(v)); });
-        AsyncStorage.getItem('@history').then(function(v){ if(v) setHistory(JSON.parse(v)); });
-      }, []);
-   b) Save items whenever they change:
-      useEffect(function(){ AsyncStorage.setItem('@items', JSON.stringify(items)); }, [items]);
-   c) Save completedDates and recompute streak whenever they change:
-      useEffect(function(){
-        AsyncStorage.setItem('@completedDates', JSON.stringify(completedDates));
-        var streak=0; var d=new Date();
-        while(true){ var k=d.toISOString().split('T')[0]; if(completedDates.indexOf(k)===-1) break; streak++; d.setDate(d.getDate()-1); }
-        setStreakCount(streak);
-      }, [completedDates]);
-   d) On primary action (toggle/complete/add): append today's ISO date string to completedDates if not already present;
-      also shift history left and increment last value: setHistory(function(prev){ var h=prev.slice(1).concat([prev[6]+1]); AsyncStorage.setItem('@history',JSON.stringify(h)); return h; });
-
-7. HAPTICS — every meaningful touch fires haptic feedback:
-   - Item toggle / complete: Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
-   - Delete item: Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
-   - Primary CTA button (open modal): Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy)
-   - Modal save: Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-
-8. PRESS ANIMATIONS — scale spring feedback on primary CTA button:
-   var scaleAnim = useRef(new Animated.Value(1)).current;
-   function onCtaPressIn(){ Animated.spring(scaleAnim, {toValue:0.96, useNativeDriver:true}).start(); }
-   function onCtaPressOut(){ Animated.spring(scaleAnim, {toValue:1, useNativeDriver:true}).start(); }
-   Wrap the primary "Add New" CTA in: <Animated.View style={{transform:[{scale:scaleAnim}]}}> ... </Animated.View>
-   Add onPressIn={onCtaPressIn} onPressOut={onCtaPressOut} to the inner TouchableOpacity.
-
-9. EMPTY STATE — when items.length === 0, show this instead of an empty items list:
-   <View style={{alignItems:'center',paddingVertical:48,paddingHorizontal:32}}>
-     <View style={{width:80,height:80,borderRadius:40,backgroundColor:T.accS,justifyContent:'center',alignItems:'center',marginBottom:16}}>
-       <Ionicons name="add-circle-outline" size={40} color={T.acc}/>
-     </View>
-     <Text style={{fontSize:18,fontWeight:'800',color:T.txt,marginBottom:8}}>Nothing here yet</Text>
-     <Text style={{fontSize:13,color:T.mut,textAlign:'center',lineHeight:20,marginBottom:24}}>Tap below to add your first item and start tracking</Text>
-     <Animated.View style={{transform:[{scale:scaleAnim}]}}>
-       <TouchableOpacity onPress={function(){Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);setShowModal(true);}} onPressIn={onCtaPressIn} onPressOut={onCtaPressOut} style={{backgroundColor:T.acc,borderRadius:14,paddingHorizontal:24,paddingVertical:14,flexDirection:'row',alignItems:'center',gap:8}}>
-         <Ionicons name="add" size={18} color="#000"/>
-         <Text style={{fontSize:14,fontWeight:'800',color:'#000'}}>Add First Item</Text>
-       </TouchableOpacity>
-     </Animated.View>
-   </View>
-
-10. HERO METRIC: Show streakCount state (real date-based streak) as the hero number.
-    BAR CHART: Use history state array for bar heights — dynamic, not hardcoded:
-    {history.map(function(h,idx){ var maxH=Math.max.apply(null,history.concat([1])); var px=Math.max(12,Math.round((h/maxH)*88)); return (<View key={idx} style={{flex:1,height:px,borderRadius:4,backgroundColor:T.acc,opacity:0.15+idx*0.12}}/>); })}
-
-Output ONLY the complete App.tsx source code starting with "import { useState, useEffect, useRef }".`;
+  // Stage 2: Build full SKILL.md-format prompt via dedicated VulcanExpoBuilder agent
+  const { systemPrompt, userPrompt } = buildVulcanPrompt(project, blueprint);
+  console.log(`[VulcanExpoBuilder] Prompt ready for "${project.name}" (${cat}) — sys:${systemPrompt.length} user:${userPrompt.length} chars`);
+  console.log(`[VulcanExpoBuilder] UserPrompt preview:\n${userPrompt.slice(0, 800)}`);
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 120_000);
+  const timeoutId = setTimeout(() => controller.abort(), 240_000);
 
   try {
     const response = await fetch(MOONSHOT_API, {

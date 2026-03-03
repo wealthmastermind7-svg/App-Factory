@@ -44,8 +44,14 @@ File: `server/agents/engine.ts`
 
 11 AI agents across three model tiers:
 
-**Code generation** (`kimi-k2.5`, 8192 tokens):
-- `VulcanExpoBuilder` — React Native/Expo app code generation (build phase)
+**Code generation** (`kimi-k2.5`, 8192 tokens, 240s timeout):
+- `VulcanExpoBuilder` — SKILL.md-format React Native/Expo code generation (`ready_for_eas` phase)
+  - System prompt: structured as K2.5 SKILL.md format — activates Visual DNA synthesis, Premium Guarantee Checklist, uniqueness enforcement
+  - File: `server/agents/vulcan-expo-builder.ts` — exports `buildVulcanPrompt(project, blueprint)`
+  - Category-specific data models: fitness (muscleGroup/sets/reps/weight), finance (amount/category/date/recurring), health (dose/time/taken), education (lessonsTotal/lessonsDone/difficulty), travel (destination/country/budget/visited), etc.
+  - 8 realistic pre-populated INITIAL_ITEMS per category (e.g., "Bench Press", "Netflix", "Avocado Toast")
+  - App-name keyword detection: "sleep/wake" → bedtime fields, "split/bill" → participants, "habit/streak" → frequency/longestStreak
+  - Domain-unique primary interactions: fitness marks one SET complete, finance logs expense with amount+category, travel stamps destinations visited
 
 **Research/web search** (`moonshot-v1-128k` with `$web_search` tool):
 - `OrionResearch` — market research
