@@ -6,6 +6,7 @@ import { generatePremiumAppCode } from "../integrations/app-template";
 import { syncRevenueCatMetrics, createRevenueCatApp } from "../integrations/revenuecat";
 import { uploadASCMetadata, findOrCreateASCApp } from "../integrations/asc";
 import { generateGeminiDesignSpec, generateGeminiAppCode } from "../integrations/gemini-design";
+import { generateClaudeAppCode } from "../integrations/claude-code";
 import { buildVulcanPrompt } from "./vulcan-expo-builder";
 import type { Project } from "@shared/schema";
 import { PHASES } from "@shared/schema";
@@ -261,11 +262,16 @@ ${staticBlueprint}`;
   const { systemPrompt, userPrompt } = buildVulcanPrompt(project, blueprint);
   console.log(`[VulcanExpoBuilder] Prompt ready for "${project.name}" (${cat}) — sys:${systemPrompt.length} user:${userPrompt.length} chars`);
 
-  // Stage 3: Gemini 2.5 Flash — primary code generator (follows layout instructions faithfully)
+  // Stage 3: Claude Opus 4.6 — primary code generator (best at following complex layout specs)
+  const claudeCode = await generateClaudeAppCode(project.name, systemPrompt, userPrompt);
+  if (claudeCode) return claudeCode;
+
+  // Stage 4: Gemini 2.5 Flash — secondary fallback
+  console.log(`[Engine] Claude unavailable, trying Gemini for "${project.name}"...`);
   const geminiCode = await generateGeminiAppCode(project.name, systemPrompt, userPrompt);
   if (geminiCode) return geminiCode;
 
-  // Stage 4: Kimi K2.5 — fallback if Gemini unavailable
+  // Stage 5: Kimi K2.5 — final fallback
   console.log(`[Engine] Gemini unavailable, trying kimi-k2.5 for "${project.name}"...`);
   if (!MOONSHOT_KEY) return null;
 
@@ -528,8 +534,8 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
       await storage.updateProject(project.id, { runStatus: "idle" });
       const freshProject = await storage.getProjectById(project.id);
       if (freshProject) {
-        // Generate premium AI-powered app code via Gemini (primary) → K2.5 (fallback)
-        console.log(`[Engine] Generating premium app code for "${freshProject.name}" via Gemini...`);
+        // Generate premium AI-powered app code: Gemini designs → Claude Opus 4.6 codes
+        console.log(`[Engine] Generating premium app code for "${freshProject.name}" — Gemini design + Claude Opus 4.6 code...`);
         const aiAppCode = await generateAIAppCode(freshProject);
         const appCode = aiAppCode ?? generatePremiumAppCode(freshProject);
         if (aiAppCode) {
@@ -537,7 +543,7 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
             projectId: project.id,
             agent: "VulcanExpoBuilder",
             phase: "ready_for_eas",
-            message: `Gemini generated ${aiAppCode.length} chars of premium React Native code`,
+            message: `Claude Opus 4.6 generated ${aiAppCode.length} chars of premium React Native code`,
             level: "info",
             output: aiAppCode.slice(0, 2000),
           });

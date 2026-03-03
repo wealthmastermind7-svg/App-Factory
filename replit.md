@@ -44,14 +44,34 @@ File: `server/agents/engine.ts`
 
 11 AI agents across three model tiers:
 
-**Code generation** (`kimi-k2.5`, 8192 tokens, 240s timeout):
-- `VulcanExpoBuilder` — SKILL.md-format React Native/Expo code generation (`ready_for_eas` phase)
-  - System prompt: structured as K2.5 SKILL.md format — activates Visual DNA synthesis, Premium Guarantee Checklist, uniqueness enforcement
-  - File: `server/agents/vulcan-expo-builder.ts` — exports `buildVulcanPrompt(project, blueprint)`
-  - Category-specific data models: fitness (muscleGroup/sets/reps/weight), finance (amount/category/date/recurring), health (dose/time/taken), education (lessonsTotal/lessonsDone/difficulty), travel (destination/country/budget/visited), etc.
-  - 8 realistic pre-populated INITIAL_ITEMS per category (e.g., "Bench Press", "Netflix", "Avocado Toast")
-  - App-name keyword detection: "sleep/wake" → bedtime fields, "split/bill" → participants, "habit/streak" → frequency/longestStreak
-  - Domain-unique primary interactions: fitness marks one SET complete, finance logs expense with amount+category, travel stamps destinations visited
+**Code generation — dual-agent pipeline** (`ready_for_eas` phase):
+
+Stage 1 — Design: **Gemini 2.5 Flash** (multimodal, uses reference images)
+- File: `server/integrations/gemini-design.ts` — `generateGeminiDesignSpec()`
+- Analyzes 4+ premium app screenshots to produce a unique Visual DNA spec per app
+- Spec covers: palette, hero layout type, card style, typography scale, unique elements, brand feel
+- Uses `AI_INTEGRATIONS_GEMINI_BASE_URL` + `AI_INTEGRATIONS_GEMINI_API_KEY`
+
+Stage 2 — Code: **Claude Opus 4.6** (primary, best complex code reasoning)
+- File: `server/integrations/claude-code.ts` — `generateClaudeAppCode()`
+- Receives Gemini design spec + VulcanExpoBuilder prompt → generates complete App.js
+- Uses `AI_INTEGRATIONS_ANTHROPIC_BASE_URL` + `AI_INTEGRATIONS_ANTHROPIC_API_KEY` (Replit-managed)
+- `max_tokens: 8192`, model: `claude-opus-4-6`
+
+Stage 3 — Fallback: **Gemini 2.5 Flash** (code gen if Claude unavailable)
+- File: `server/integrations/gemini-design.ts` — `generateGeminiAppCode()`
+
+Stage 4 — Fallback: **Kimi K2.5** (final fallback)
+- Uses `MOONSHOT_API_KEY`, 240s timeout
+
+Stage 5 — Static: `generatePremiumAppCode()` from `server/integrations/app-template.ts`
+
+**VulcanExpoBuilder prompt** (`server/agents/vulcan-expo-builder.ts`):
+- `buildVulcanPrompt(project, blueprint)` — builds system + user prompt in SKILL.md format
+- Category-specific data models: fitness (muscleGroup/sets/reps/weight), finance (amount/category/date/recurring), health (dose/time/taken), education (lessonsTotal/lessonsDone/difficulty), travel (destination/country/budget/visited), etc.
+- 8 realistic pre-populated INITIAL_ITEMS per category (e.g., "Bench Press", "Netflix", "Avocado Toast")
+- App-name keyword detection: "sleep/wake" → bedtime fields, "split/bill" → participants, "habit/streak" → frequency/longestStreak
+- Domain-unique primary interactions: fitness marks one SET complete, finance logs expense with amount+category, travel stamps destinations visited
 
 **Research/web search** (`moonshot-v1-128k` with `$web_search` tool):
 - `OrionResearch` — market research
