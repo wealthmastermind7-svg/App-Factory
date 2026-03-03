@@ -5,7 +5,8 @@ import { publishToSnack } from "../integrations/snack";
 import { generatePremiumAppCode } from "../integrations/app-template";
 import { syncRevenueCatMetrics, createRevenueCatApp } from "../integrations/revenuecat";
 import { uploadASCMetadata, findOrCreateASCApp } from "../integrations/asc";
-import { generateGeminiDesignSpec, generateGeminiAppCode } from "../integrations/gemini-design";
+import { generateGeminiDesignSpec, generateGeminiAppCode, parseGeminiSpec } from "../integrations/gemini-design";
+import { generateStitchScreens } from "../integrations/stitch-design";
 import { generateClaudeAppCode } from "../integrations/claude-code";
 import { buildVulcanPrompt } from "./vulcan-expo-builder";
 import type { Project } from "@shared/schema";
@@ -258,12 +259,27 @@ ${staticBlueprint}`;
   }
 
 
+  // Stage 1b: Stitch generates actual visual screen mockups from the Gemini spec
+  let stitchImages: string[] = [];
+  if (geminiSpec) {
+    const parsedSpec = parseGeminiSpec(geminiSpec);
+    const tabs = [
+      { name: parsedSpec.TAB1_NAME ?? "Home",     description: parsedSpec.TAB1_LAYOUT ?? "" },
+      { name: parsedSpec.TAB2_NAME ?? "List",     description: parsedSpec.TAB2_LAYOUT ?? "" },
+      { name: parsedSpec.TAB3_NAME ?? "Settings", description: parsedSpec.TAB3_LAYOUT ?? "" },
+    ];
+    stitchImages = await generateStitchScreens(project.name, geminiSpec, tabs);
+    if (stitchImages.length > 0) {
+      console.log(`[Engine] Stitch generated ${stitchImages.length} visual mockups for "${project.name}"`);
+    }
+  }
+
   // Stage 2: Build full SKILL.md-format prompt via dedicated VulcanExpoBuilder agent
   const { systemPrompt, userPrompt } = buildVulcanPrompt(project, blueprint);
   console.log(`[VulcanExpoBuilder] Prompt ready for "${project.name}" (${cat}) — sys:${systemPrompt.length} user:${userPrompt.length} chars`);
 
-  // Stage 3: Claude Opus 4.6 — primary code generator (best at following complex layout specs)
-  const claudeCode = await generateClaudeAppCode(project.name, systemPrompt, userPrompt);
+  // Stage 3: Claude Opus 4.6 — primary code generator (multimodal when Stitch images available)
+  const claudeCode = await generateClaudeAppCode(project.name, systemPrompt, userPrompt, stitchImages);
   if (claudeCode) return claudeCode;
 
   // Stage 4: Gemini 2.5 Flash — secondary fallback

@@ -20,6 +20,7 @@ export async function generateClaudeAppCode(
   projectName: string,
   systemPrompt: string,
   userPrompt: string,
+  stitchImages?: string[],
 ): Promise<string | null> {
   const anthropic = getClient();
   if (!anthropic) {
@@ -28,14 +29,37 @@ export async function generateClaudeAppCode(
   }
 
   try {
-    console.log(`[ClaudeCode] claude-opus-4-6 generating code for "${projectName}"...`);
+    const hasImages = stitchImages && stitchImages.length > 0;
+
+    if (hasImages) {
+      console.log(`[ClaudeCode] Sending Stitch visual reference (${stitchImages!.length} screens) to Claude Opus 4.6 for "${projectName}"...`);
+    } else {
+      console.log(`[ClaudeCode] claude-opus-4-6 generating code for "${projectName}"...`);
+    }
+
+    const userContent: Anthropic.MessageParam["content"] = hasImages
+      ? [
+          ...stitchImages!.map((b64) => ({
+            type: "image" as const,
+            source: {
+              type: "base64" as const,
+              media_type: "image/png" as const,
+              data: b64,
+            },
+          })),
+          {
+            type: "text" as const,
+            text: `The ${stitchImages!.length} Google Stitch screenshots above show EXACTLY how this app must look — Tab1, Tab2, Tab3 in order. Your React Native code MUST implement this precise visual design: same color palette, same layout structure, same component arrangement, same hero treatment.\n\n${userPrompt}`,
+          },
+        ]
+      : userPrompt;
 
     const message = await anthropic.messages.create({
       model: "claude-opus-4-6",
       max_tokens: 8192,
       system: systemPrompt,
       messages: [
-        { role: "user", content: userPrompt },
+        { role: "user", content: userContent },
       ],
     });
 
