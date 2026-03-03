@@ -5,7 +5,7 @@ import { publishToSnack } from "../integrations/snack";
 import { generatePremiumAppCode } from "../integrations/app-template";
 import { syncRevenueCatMetrics, createRevenueCatApp } from "../integrations/revenuecat";
 import { uploadASCMetadata, findOrCreateASCApp } from "../integrations/asc";
-import { generateGeminiDesignSpec } from "../integrations/gemini-design";
+import { generateGeminiDesignSpec, generateGeminiAppCode } from "../integrations/gemini-design";
 import { buildVulcanPrompt } from "./vulcan-expo-builder";
 import type { Project } from "@shared/schema";
 import { PHASES } from "@shared/schema";
@@ -234,8 +234,6 @@ const DESIGN_REF_2 = loadDesignRef("Pasted--DOCTYPE-html-html-class-dark-lang-en
 const DESIGN_REF_3 = loadDesignRef("Pasted--DOCTYPE-html-html-class-dark-lang-en-head-meta-charset_1772489801168.txt");
 
 async function generateAIAppCode(project: Project): Promise<string | null> {
-  if (!MOONSHOT_KEY) return null;
-
   const cat = (project.category ?? "utilities").toLowerCase();
   const staticBlueprint = CAT_DESIGN_BLUEPRINTS[cat] ?? CAT_DESIGN_BLUEPRINTS.utilities;
 
@@ -262,7 +260,14 @@ ${staticBlueprint}`;
   // Stage 2: Build full SKILL.md-format prompt via dedicated VulcanExpoBuilder agent
   const { systemPrompt, userPrompt } = buildVulcanPrompt(project, blueprint);
   console.log(`[VulcanExpoBuilder] Prompt ready for "${project.name}" (${cat}) — sys:${systemPrompt.length} user:${userPrompt.length} chars`);
-  console.log(`[VulcanExpoBuilder] UserPrompt preview:\n${userPrompt.slice(0, 800)}`);
+
+  // Stage 3: Gemini 2.5 Flash — primary code generator (follows layout instructions faithfully)
+  const geminiCode = await generateGeminiAppCode(project.name, systemPrompt, userPrompt);
+  if (geminiCode) return geminiCode;
+
+  // Stage 4: Kimi K2.5 — fallback if Gemini unavailable
+  console.log(`[Engine] Gemini unavailable, trying kimi-k2.5 for "${project.name}"...`);
+  if (!MOONSHOT_KEY) return null;
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 240_000);
@@ -295,7 +300,6 @@ ${staticBlueprint}`;
 
     const data = await response.json() as { choices: { message: { content: string } }[] };
     let code = data.choices?.[0]?.message?.content ?? "";
-
     code = code.replace(/^```(?:jsx?|tsx?|javascript|typescript)?\n?/m, "").replace(/\n?```\s*$/m, "").trim();
 
     if (code.includes("import") && code.includes("export default")) {
@@ -303,11 +307,11 @@ ${staticBlueprint}`;
       return code;
     }
 
-    console.warn(`[Engine] moonshot output invalid for "${project.name}", falling back to template`);
+    console.warn(`[Engine] kimi-k2.5 output invalid for "${project.name}", falling back to template`);
     return null;
   } catch (err) {
     clearTimeout(timeoutId);
-    console.error(`[Engine] generateAIAppCode error for "${project.name}":`, err);
+    console.error(`[Engine] generateAIAppCode kimi error for "${project.name}":`, err);
     return null;
   }
 }
@@ -524,8 +528,8 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
       await storage.updateProject(project.id, { runStatus: "idle" });
       const freshProject = await storage.getProjectById(project.id);
       if (freshProject) {
-        // Generate premium AI-powered app code via kimi-k2.5
-        console.log(`[Engine] Generating premium app code for "${freshProject.name}" via kimi-k2.5...`);
+        // Generate premium AI-powered app code via Gemini (primary) → K2.5 (fallback)
+        console.log(`[Engine] Generating premium app code for "${freshProject.name}" via Gemini...`);
         const aiAppCode = await generateAIAppCode(freshProject);
         const appCode = aiAppCode ?? generatePremiumAppCode(freshProject);
         if (aiAppCode) {
@@ -533,7 +537,7 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
             projectId: project.id,
             agent: "VulcanExpoBuilder",
             phase: "ready_for_eas",
-            message: `kimi-k2.5 generated ${aiAppCode.length} chars of premium React Native code`,
+            message: `Gemini generated ${aiAppCode.length} chars of premium React Native code`,
             level: "info",
             output: aiAppCode.slice(0, 2000),
           });

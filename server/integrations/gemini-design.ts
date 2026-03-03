@@ -161,6 +161,51 @@ BRAND_FEEL: [one word: luxury | editorial | clinical | playful | bold | minimal 
   }
 }
 
+export async function generateGeminiAppCode(
+  projectName: string,
+  systemPrompt: string,
+  userPrompt: string,
+): Promise<string | null> {
+  if (!GEMINI_BASE || !GEMINI_KEY) return null;
+
+  const ai = new GoogleGenAI({
+    apiKey: GEMINI_KEY,
+    httpOptions: { apiVersion: "", baseUrl: GEMINI_BASE },
+  });
+
+  const contents: Content[] = [
+    {
+      role: "user",
+      parts: [{ text: `${systemPrompt}\n\n---\n\n${userPrompt}` }],
+    },
+  ];
+
+  try {
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents,
+      config: {
+        maxOutputTokens: 8192,
+        temperature: 1.0,
+      },
+    });
+
+    let code = response.text ?? "";
+    code = code.replace(/^```(?:jsx?|tsx?|javascript|typescript)?\n?/m, "").replace(/\n?```\s*$/m, "").trim();
+
+    if (code.includes("import") && code.includes("export default")) {
+      console.log(`[GeminiCode] Generated ${code.length} chars of app code for "${projectName}"`);
+      return code;
+    }
+
+    console.warn(`[GeminiCode] Output invalid for "${projectName}" — missing import/export default`);
+    return null;
+  } catch (err: unknown) {
+    console.warn(`[GeminiCode] Failed for "${projectName}":`, err instanceof Error ? err.message : String(err));
+    return null;
+  }
+}
+
 export function parseGeminiSpec(spec: string): Record<string, string> {
   const result: Record<string, string> = {};
   const match = spec.match(/---DESIGN_SPEC---([\s\S]*?)---END_SPEC---/);

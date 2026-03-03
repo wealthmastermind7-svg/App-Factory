@@ -474,73 +474,81 @@ TECHNICAL REQUIREMENTS
    Tab bar style: borderTopWidth 1, borderTopColor rgba(acc,0.12), backgroundColor T.surf.
    Tab labels: CAPTION style (fontSize 10, fontWeight '800', letterSpacing 1.5, textTransform 'uppercase').
 
-3. CODE STYLE — use exactly this var pattern (no const/let for state):
-   var T = { bg:'#...', surf:'#...', surfH:'#...', acc:'#...', accS:'rgba(...,0.15)', txt:'#fff', mut:'rgba(148,163,184,1)', pos:'#10B981', neg:'#EF4444' };
-   var _items = useState(INITIAL_ITEMS); var items = _items[0]; var setItems = _items[1];
-   var _showModal = useState(false); var showModal = _showModal[0]; var setShowModal = _showModal[1];
-   var _newText = useState(''); var newText = _newText[0]; var setNewText = _newText[1];
-   var _activeTab = useState(0); var activeTab = _activeTab[0]; var setActiveTab = _activeTab[1];
-   var _completedDates = useState([]); var completedDates = _completedDates[0]; var setCompletedDates = _completedDates[1];
-   var _streakCount = useState(0); var streakCount = _streakCount[0]; var setStreakCount = _streakCount[1];
-   var _history = useState([20,35,28,55,42,68,35]); var history = _history[0]; var setHistory = _history[1];
-   var scaleAnim = useRef(new Animated.Value(1)).current;
-   function() for all event handlers. useEffect() and useRef() allowed alongside var.
+3. CODE STYLE — clean modern React hooks:
+   const T = { bg:'#...', surf:'#...', surfH:'#...', acc:'#...', accS:'rgba(...,0.15)', txt:'#fff', mut:'rgba(148,163,184,1)', pos:'#10B981', neg:'#EF4444' };
+   const [items, setItems] = useState(INITIAL_ITEMS);
+   const [showModal, setShowModal] = useState(false);
+   const [newText, setNewText] = useState('');
+   const [activeTab, setActiveTab] = useState(0);
+   const [completedDates, setCompletedDates] = useState([]);
+   const [streakCount, setStreakCount] = useState(0);
+   const [history, setHistory] = useState([20, 35, 28, 55, 42, 68, 35]);
+   const scaleAnim = useRef(new Animated.Value(1)).current;
+   Use arrow functions for handlers: const handleX = () => { ... };
 
-4. DATA PERSISTENCE — all mutable state must survive app reload:
+4. DATA PERSISTENCE — all mutable state survives app reload:
    a) Load on mount:
-      useEffect(function() {
-        AsyncStorage.getItem('@items').then(function(v){ if(v) setItems(JSON.parse(v)); });
-        AsyncStorage.getItem('@completedDates').then(function(v){ if(v) setCompletedDates(JSON.parse(v)); });
-        AsyncStorage.getItem('@history').then(function(v){ if(v) setHistory(JSON.parse(v)); });
+      useEffect(() => {
+        AsyncStorage.getItem('@items').then(v => { if(v) setItems(JSON.parse(v)); });
+        AsyncStorage.getItem('@completedDates').then(v => { if(v) setCompletedDates(JSON.parse(v)); });
+        AsyncStorage.getItem('@history').then(v => { if(v) setHistory(JSON.parse(v)); });
       }, []);
    b) Save items on change:
-      useEffect(function(){ AsyncStorage.setItem('@items', JSON.stringify(items)); }, [items]);
+      useEffect(() => { AsyncStorage.setItem('@items', JSON.stringify(items)); }, [items]);
    c) Save dates + recompute streak on change:
-      useEffect(function(){
+      useEffect(() => {
         AsyncStorage.setItem('@completedDates', JSON.stringify(completedDates));
-        var streak=0; var d=new Date();
-        while(true){ var k=d.toISOString().split('T')[0]; if(completedDates.indexOf(k)===-1) break; streak++; d.setDate(d.getDate()-1); }
+        let streak = 0;
+        const d = new Date();
+        while (true) {
+          const k = d.toISOString().split('T')[0];
+          if (!completedDates.includes(k)) break;
+          streak++; d.setDate(d.getDate() - 1);
+        }
         setStreakCount(streak);
       }, [completedDates]);
-   d) On primary action: add today's ISO date to completedDates if not present.
-      Shift history: setHistory(function(prev){ var h=prev.slice(1).concat([prev[6]+1]); AsyncStorage.setItem('@history',JSON.stringify(h)); return h; });
+   d) On primary action: add today's ISO date to completedDates if not already present.
+      Shift history forward: setHistory(prev => { const h = [...prev.slice(1), prev[6]+1]; AsyncStorage.setItem('@history', JSON.stringify(h)); return h; });
 
 5. HAPTICS — fire on every meaningful interaction:
-   - Primary domain action (toggle/complete/check): Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
-   - Delete item: Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
-   - Open modal / CTA button: Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy)
-   - Save in modal: Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+   - Primary domain action: Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
+   - Delete: Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
+   - Open modal / CTA: Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy)
+   - Save success: Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
 
 6. PRESS ANIMATION on primary CTA button:
-   function onCtaPressIn(){ Animated.spring(scaleAnim, {toValue:0.96, useNativeDriver:true}).start(); }
-   function onCtaPressOut(){ Animated.spring(scaleAnim, {toValue:1, useNativeDriver:true}).start(); }
-   Wrap CTA in: <Animated.View style={{transform:[{scale:scaleAnim}]}}> ... </Animated.View>
-   Add onPressIn={onCtaPressIn} onPressOut={onCtaPressOut} to the TouchableOpacity inside.
+   const onCtaPressIn = () => Animated.spring(scaleAnim, {toValue:0.96, useNativeDriver:true}).start();
+   const onCtaPressOut = () => Animated.spring(scaleAnim, {toValue:1, useNativeDriver:true}).start();
+   Wrap CTA in <Animated.View style={{transform:[{scale:scaleAnim}]}}> with onPressIn/onPressOut on the inner TouchableOpacity.
 
-7. EMPTY STATE — when items.length === 0, show instead of the empty list:
-   <View style={{alignItems:'center',paddingVertical:48,paddingHorizontal:32}}>
-     <View style={{width:80,height:80,borderRadius:40,backgroundColor:T.accS,justifyContent:'center',alignItems:'center',marginBottom:16}}>
+7. EMPTY STATE — show when items.length === 0:
+   <View style={{alignItems:'center', paddingVertical:48, paddingHorizontal:32}}>
+     <View style={{width:80, height:80, borderRadius:40, backgroundColor:T.accS, justifyContent:'center', alignItems:'center', marginBottom:16}}>
        <Ionicons name="add-circle-outline" size={40} color={T.acc}/>
      </View>
-     <Text style={{fontSize:18,fontWeight:'800',color:T.txt,marginBottom:8}}>Nothing here yet</Text>
-     <Text style={{fontSize:13,color:T.mut,textAlign:'center',lineHeight:20,marginBottom:24}}>Tap the button below to add your first item</Text>
+     <Text style={{fontSize:18, fontWeight:'800', color:T.txt, marginBottom:8}}>Nothing here yet</Text>
+     <Text style={{fontSize:13, color:T.mut, textAlign:'center', lineHeight:20, marginBottom:24}}>Tap the button below to get started</Text>
      <Animated.View style={{transform:[{scale:scaleAnim}]}}>
-       <TouchableOpacity onPress={function(){Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);setShowModal(true);}} onPressIn={onCtaPressIn} onPressOut={onCtaPressOut} style={{backgroundColor:T.acc,borderRadius:14,paddingHorizontal:24,paddingVertical:14,flexDirection:'row',alignItems:'center',gap:8}}>
+       <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); setShowModal(true); }} onPressIn={onCtaPressIn} onPressOut={onCtaPressOut} style={{backgroundColor:T.acc, borderRadius:14, paddingHorizontal:24, paddingVertical:14, flexDirection:'row', alignItems:'center', gap:8}}>
          <Ionicons name="add" size={18} color="#000"/>
-         <Text style={{fontSize:14,fontWeight:'800',color:'#000'}}>Add First Item</Text>
+         <Text style={{fontSize:14, fontWeight:'800', color:'#000'}}>Add First Item</Text>
        </TouchableOpacity>
      </Animated.View>
    </View>
 
 8. HERO METRIC AND BAR CHART:
-   - Hero number: show streakCount (real date-based streak) OR the domain-relevant computed metric (e.g. completed items count, total amount, % progress)
-   - Bar chart uses history state, NOT hardcoded heights:
-     {history.map(function(h,idx){ var maxH=Math.max.apply(null,history.concat([1])); var px=Math.max(12,Math.round((h/maxH)*88)); return (<View key={idx} style={{flex:1,height:px,borderRadius:4,backgroundColor:T.acc,opacity:0.15+idx*0.12}}/>); })}
+   - Hero number: show the domain-relevant computed metric (completedDates.length, items.filter(i=>i.completed).length, etc.)
+   - Bar chart using history state (NOT hardcoded heights):
+     {history.map((h, idx) => {
+       const maxH = Math.max(...history, 1);
+       const px = Math.max(12, Math.round((h/maxH)*88));
+       return <View key={idx} style={{flex:1, height:px, borderRadius:4, backgroundColor:T.acc, opacity:0.15+idx*0.12}} />;
+     })}
 
-9. FULL INTERACTIVITY — EVERY TouchableOpacity must have a non-empty onPress. Silent buttons are bugs.
-   - All menu/settings rows: onPress={function(){ Alert.alert(row.label, row.sub + ' — available in full version'); }}
-   - Delete action on each item: Ionicons "trash-outline", onPress removes item from list + fires Light haptic
-   - saveItem: if(newText.trim()){ Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); var today=new Date().toISOString().split('T')[0]; setCompletedDates(function(d){ return d.indexOf(today)===-1?d.concat([today]):d; }); setItems(function(prev){ return prev.concat([{id:String(Date.now()), ...domainDefaults, label:newText.trim()}]); }); setNewText(''); setShowModal(false); }
+9. FULL INTERACTIVITY — EVERY TouchableOpacity must have a working onPress:
+   - Settings/info rows: onPress={() => Alert.alert('Feature', 'Available in full version')}
+   - Delete: onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setItems(prev => prev.filter(x => x.id !== item.id)); }}
+   - Save new item: validate input, add to items, update completedDates, close modal, fire Success haptic
 
 Output ONLY the complete App.js source code starting with "import { useState, useEffect, useRef }".`;
 

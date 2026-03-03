@@ -136,7 +136,7 @@ export class DBStorage implements IStorage {
     today.setHours(0, 0, 0, 0);
     const rows = await db.select({ count: sql<number>`count(*)` })
       .from(projects)
-      .where(sql`phase = 'uploaded' AND updated_at >= ${today}`);
+      .where(sql`phase = 'uploaded' AND created_at >= ${today}`);
     return Number(rows[0]?.count ?? 0);
   }
 
