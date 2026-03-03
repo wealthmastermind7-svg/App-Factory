@@ -1,3 +1,4 @@
+import { GoogleGenAI, type Content } from "@google/genai";
 import { readFileSync } from "fs";
 import { join } from "path";
 
@@ -26,6 +27,7 @@ const DESIGN_REFERENCES = [
 const DESIGN_REF_IMAGES = DESIGN_REFERENCES.map(r => ({
   ...r,
   b64: loadImageB64(r.file),
+  mimeType: "image/png" as const,
 })).filter(r => r.b64 !== null);
 
 const SKILL_DASHBOARD_HTML = (() => {
@@ -49,10 +51,13 @@ export async function generateGeminiDesignSpec(
     return null;
   }
 
-  const imageContent = DESIGN_REF_IMAGES.map(img => ({
-    type: "image_url" as const,
-    image_url: { url: `data:image/png;base64,${img.b64}` },
-  }));
+  const ai = new GoogleGenAI({
+    apiKey: GEMINI_KEY,
+    httpOptions: {
+      apiVersion: "",
+      baseUrl: GEMINI_BASE,
+    },
+  });
 
   const skillRef = SKILL_DASHBOARD_HTML
     ? `\n\n=== REFERENCE 4: Skill Learning Dashboard (deep purple #7311d4 + gold #d4af37, glass cards, horizontal category chips, 2x2 card grid) ===\n${SKILL_DASHBOARD_HTML}`
@@ -110,52 +115,48 @@ UNIQUE_ELEMENTS: [3 specific design features, comma-separated, e.g. "horizontal 
 BRAND_FEEL: [one word: luxury | editorial | clinical | playful | bold | minimal | cinematic | brutalist | organic | techy]
 ---END_SPEC---`;
 
-  const messageContent: Array<{
-    type: string;
-    text?: string;
-    image_url?: { url: string };
-  }> = [
-    ...imageContent,
-    { type: "text", text: prompt },
+  const imageParts = DESIGN_REF_IMAGES.slice(0, 4).map(img => ({
+    inlineData: {
+      data: img.b64!,
+      mimeType: img.mimeType,
+    },
+  }));
+
+  const contents: Content[] = [
+    {
+      role: "user",
+      parts: [
+        ...imageParts,
+        { text: prompt },
+      ],
+    },
   ];
 
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 30_000);
+    const timeoutId = setTimeout(() => controller.abort(), 35_000);
 
-    const res = await fetch(`${GEMINI_BASE}/chat/completions`, {
-      method: "POST",
-      signal: controller.signal,
-      headers: {
-        "Authorization": `Bearer ${GEMINI_KEY}`,
-        "Content-Type": "application/json",
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents,
+      config: {
+        maxOutputTokens: 1200,
       },
-      body: JSON.stringify({
-        model: "gemini-2.5-flash",
-        max_tokens: 1200,
-        messages: [{ role: "user", content: messageContent }],
-      }),
     });
 
     clearTimeout(timeoutId);
 
-    if (!res.ok) {
-      const errText = await res.text();
-      console.warn(`[GeminiDesign] API error ${res.status}: ${errText.slice(0, 200)}`);
-      return null;
-    }
-
-    const data = await res.json() as {
-      choices: Array<{ message: { content: string } }>;
-    };
-
-    const spec = data.choices?.[0]?.message?.content ?? null;
+    const spec = response.text ?? null;
     if (spec) {
       console.log(`[GeminiDesign] Generated unique spec for "${name}" (${spec.length} chars)`);
     }
     return spec;
-  } catch (err) {
-    console.warn(`[GeminiDesign] Failed for "${name}":`, err);
+  } catch (err: unknown) {
+    if (err instanceof Error && err.name === "AbortError") {
+      console.warn(`[GeminiDesign] Timeout for "${name}"`);
+    } else {
+      console.warn(`[GeminiDesign] Failed for "${name}":`, err instanceof Error ? err.message : String(err));
+    }
     return null;
   }
 }
