@@ -5,10 +5,14 @@ import { getEASBuildStatus, triggerEASBuild, triggerAppStoreSubmission, getEASSu
 import { ensureASCApp } from "./integrations/apple-credentials";
 import { publishToSnack } from "./integrations/snack";
 
-const MAX_PARALLEL = 5;
+let maxParallel = 5;
+let maxPerDay = 12;
 const DISCOVERY_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const HEALTH_CHECK_INTERVAL_MS = 90 * 1000;
 const STUCK_THRESHOLD_MS = 10 * 60 * 1000;
+
+export function setMaxParallel(n: number) { maxParallel = Math.max(1, Math.min(10, n)); }
+export function setMaxPerDay(n: number) { maxPerDay = Math.max(1, Math.min(200, n)); }
 
 let lastDiscoveryAt: Date | null = null;
 let nextDiscoveryAt: Date | null = null;
@@ -34,10 +38,18 @@ async function runDiscoveryAndPromote(): Promise<void> {
     console.log(`[Scheduler] Discovery found ${newIdeas.length} new ideas`);
 
     const runningCount = await storage.countRunningProjects();
-    const slots = MAX_PARALLEL - runningCount;
+    const completedToday = await storage.countProjectsCompletedToday();
+
+    if (completedToday >= maxPerDay) {
+      console.log(`[Scheduler] Daily limit reached (${completedToday}/${maxPerDay}) — holding until tomorrow`);
+      await storage.createDiscoveryRun({ ideasFound: newIdeas.length, ideasPromoted: 0 });
+      return;
+    }
+
+    const slots = Math.min(maxParallel - runningCount, maxPerDay - completedToday);
 
     if (slots <= 0) {
-      console.log(`[Scheduler] All ${MAX_PARALLEL} slots occupied — ideas queued for next cycle`);
+      console.log(`[Scheduler] All ${maxParallel} slots occupied — ideas queued for next cycle`);
       await storage.createDiscoveryRun({ ideasFound: newIdeas.length, ideasPromoted: 0 });
       return;
     }
@@ -249,7 +261,12 @@ async function runHealthCheck(): Promise<void> {
 
     // Re-fire broken auto-pilot chains (idle or errored with retries remaining)
     const runningCount = await storage.countRunningProjects();
-    if (runningCount < MAX_PARALLEL) {
+    const completedToday = await storage.countProjectsCompletedToday();
+    const dailyLimitReached = completedToday >= maxPerDay;
+
+    if (dailyLimitReached) {
+      console.log(`[Scheduler] Daily limit reached (${completedToday}/${maxPerDay}) — health check holding`);
+    } else if (runningCount < maxParallel) {
       const stalled = allProjects.filter(
         (p) =>
           p.autopilot === true &&
@@ -261,20 +278,23 @@ async function runHealthCheck(): Promise<void> {
           p.phase !== "submitting"
       );
 
+      let refired = 0;
       for (const p of stalled) {
+        if (completedToday + refired >= maxPerDay) break;
         const updatedAt = p.updatedAt ? new Date(p.updatedAt).getTime() : 0;
         const stalledFor = now - updatedAt;
         const threshold = p.runStatus === "error" ? 2 * 60 * 1000 : 5 * 60 * 1000;
 
         if (stalledFor > threshold) {
           const currentRunning = await storage.countRunningProjects();
-          if (currentRunning >= MAX_PARALLEL) break;
+          if (currentRunning >= maxParallel) break;
 
           console.log(`[Scheduler] Re-firing ${p.runStatus} auto-pilot: "${p.name}" at phase ${p.phase}`);
           await storage.updateProject(p.id, { runStatus: "idle" });
           runAgent(p, p.phase).catch((err) =>
             console.error(`[Scheduler] Re-fire failed for ${p.name}:`, err)
           );
+          refired++;
         }
       }
     }
@@ -288,7 +308,8 @@ export function getSchedulerStatus() {
   return {
     lastDiscovery: lastDiscoveryAt?.toISOString() ?? null,
     nextDiscovery: nextDiscovery.toISOString(),
-    maxParallel: MAX_PARALLEL,
+    maxParallel,
+    maxPerDay,
     discoveryRunning,
   };
 }

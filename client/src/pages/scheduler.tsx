@@ -8,9 +8,10 @@ import { Progress } from "@/components/ui/progress";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { Project, AppIdea, DiscoveryRun } from "@shared/schema";
+import { Input } from "@/components/ui/input";
 import {
   Clock, Play, Zap, TrendingUp, Lightbulb, Search,
-  Activity, CheckCircle, Loader2, RefreshCw
+  Activity, CheckCircle, Loader2, RefreshCw, Settings2
 } from "lucide-react";
 import { formatDistanceToNow, format } from "date-fns";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
@@ -21,6 +22,8 @@ interface SchedulerStatus {
   queued: number;
   appsCompletedToday: number;
   maxParallel: number;
+  maxPerDay: number;
+  dailyLimitReached: boolean;
   lastDiscovery: string | null;
   nextDiscovery: string;
   discoveryRunning: boolean;
@@ -95,6 +98,30 @@ export default function Scheduler() {
     },
   });
 
+  const [pendingMaxPerDay, setPendingMaxPerDay] = useState<string>("");
+  const [pendingMaxParallel, setPendingMaxParallel] = useState<string>("");
+
+  const settingsMutation = useMutation({
+    mutationFn: (body: { maxPerDay?: number; maxParallel?: number }) =>
+      apiRequest("POST", "/api/scheduler/settings", body),
+    onSuccess: () => {
+      toast({ title: "Settings saved", description: "Scheduler updated — takes effect immediately." });
+      queryClient.invalidateQueries({ queryKey: ["/api/scheduler/status"] });
+      setPendingMaxPerDay("");
+      setPendingMaxParallel("");
+    },
+    onError: () => toast({ title: "Failed to save settings", variant: "destructive" }),
+  });
+
+  function saveSettings() {
+    const body: { maxPerDay?: number; maxParallel?: number } = {};
+    const pd = parseInt(pendingMaxPerDay, 10);
+    const pp = parseInt(pendingMaxParallel, 10);
+    if (!isNaN(pd) && pd > 0) body.maxPerDay = pd;
+    if (!isNaN(pp) && pp > 0) body.maxParallel = pp;
+    if (Object.keys(body).length > 0) settingsMutation.mutate(body);
+  }
+
   const activeProjects = projects.filter((p) => p.runStatus === "running");
   const topIdeas = ideas.filter((i) => i.status === "discovered" || i.status === "queued")
     .sort((a, b) => b.score - a.score)
@@ -164,11 +191,19 @@ export default function Scheduler() {
               <p className="text-xs text-muted-foreground">Ideas queued</p>
             </CardContent>
           </Card>
-          <Card>
+          <Card className={status?.dailyLimitReached ? "border-amber-500/30" : ""}>
             <CardContent className="p-4 text-center">
-              <CheckCircle className="h-4 w-4 text-primary mx-auto mb-1" />
-              <p className="text-2xl font-bold tabular-nums text-primary" data-testid="stat-completed">{status?.appsCompletedToday ?? 0}</p>
-              <p className="text-xs text-muted-foreground">Completed today</p>
+              <div className="flex items-center justify-center gap-1.5 mb-1">
+                {status?.dailyLimitReached && <div className="h-2 w-2 rounded-full bg-amber-500" />}
+                <CheckCircle className={`h-4 w-4 ${status?.dailyLimitReached ? "text-amber-500" : "text-primary"}`} />
+              </div>
+              <p className="text-2xl font-bold tabular-nums text-primary" data-testid="stat-completed">
+                {status?.appsCompletedToday ?? 0}
+                {status?.maxPerDay && <span className="text-sm font-normal text-muted-foreground"> / {status.maxPerDay}</span>}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {status?.dailyLimitReached ? "Daily limit reached" : "Completed today"}
+              </p>
             </CardContent>
           </Card>
           <Card>
@@ -183,17 +218,36 @@ export default function Scheduler() {
         </div>
       )}
 
-      {/* Parallel capacity bar */}
+      {/* Capacity + quota bars */}
       {status && (
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between mb-2">
-              <p className="text-sm font-medium">Pipeline capacity</p>
-              <span className="text-xs text-muted-foreground">{status.active} / {status.maxParallel} slots used</span>
-            </div>
-            <Progress value={(status.active / status.maxParallel) * 100} className="h-2" />
-          </CardContent>
-        </Card>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-sm font-medium">Pipeline capacity</p>
+                <span className="text-xs text-muted-foreground">{status.active} / {status.maxParallel} slots</span>
+              </div>
+              <Progress value={(status.active / Math.max(1, status.maxParallel)) * 100} className="h-2" />
+            </CardContent>
+          </Card>
+          <Card className={status.dailyLimitReached ? "border-amber-500/30" : ""}>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-sm font-medium">Daily quota</p>
+                <span className="text-xs text-muted-foreground">{status.appsCompletedToday} / {status.maxPerDay ?? "∞"} apps</span>
+              </div>
+              <Progress
+                value={(status.appsCompletedToday / Math.max(1, status.maxPerDay ?? 1)) * 100}
+                className={`h-2 ${status.dailyLimitReached ? "[&>div]:bg-amber-500" : ""}`}
+              />
+              {status.dailyLimitReached && (
+                <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-1.5 font-medium">
+                  Limit reached — resumes at midnight
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -334,6 +388,79 @@ export default function Scheduler() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Factory settings */}
+      <Card>
+        <CardHeader className="px-4 pt-4 pb-2">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <Settings2 className="h-4 w-4 text-muted-foreground" />
+            Factory Settings
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="px-4 pb-4 pt-0">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-foreground">Apps per day limit</p>
+              <p className="text-[11px] text-muted-foreground">Current: <strong className="text-foreground">{status?.maxPerDay ?? 12}</strong></p>
+              <div className="flex gap-2">
+                <Input
+                  type="number"
+                  min={1}
+                  max={200}
+                  placeholder="e.g. 12"
+                  value={pendingMaxPerDay}
+                  onChange={(e) => setPendingMaxPerDay(e.target.value)}
+                  className="h-8 text-sm w-24"
+                  data-testid="input-max-per-day"
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 text-xs"
+                  onClick={() => {
+                    const n = parseInt(pendingMaxPerDay, 10);
+                    if (!isNaN(n) && n > 0) settingsMutation.mutate({ maxPerDay: n });
+                  }}
+                  disabled={settingsMutation.isPending || !pendingMaxPerDay}
+                  data-testid="button-save-max-per-day"
+                >
+                  {settingsMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : "Save"}
+                </Button>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-foreground">Parallel pipelines</p>
+              <p className="text-[11px] text-muted-foreground">Current: <strong className="text-foreground">{status?.maxParallel ?? 5}</strong></p>
+              <div className="flex gap-2">
+                <Input
+                  type="number"
+                  min={1}
+                  max={10}
+                  placeholder="e.g. 5"
+                  value={pendingMaxParallel}
+                  onChange={(e) => setPendingMaxParallel(e.target.value)}
+                  className="h-8 text-sm w-24"
+                  data-testid="input-max-parallel"
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 text-xs"
+                  onClick={() => {
+                    const n = parseInt(pendingMaxParallel, 10);
+                    if (!isNaN(n) && n > 0) settingsMutation.mutate({ maxParallel: n });
+                  }}
+                  disabled={settingsMutation.isPending || !pendingMaxParallel}
+                  data-testid="button-save-max-parallel"
+                >
+                  {settingsMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : "Save"}
+                </Button>
+              </div>
+            </div>
+          </div>
+          <p className="text-[10px] text-muted-foreground mt-3">Settings reset to defaults on server restart. Changes take effect within 90 seconds.</p>
+        </CardContent>
+      </Card>
 
       {/* All projects status */}
       <Card>

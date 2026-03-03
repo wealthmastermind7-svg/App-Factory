@@ -7,7 +7,7 @@ import { runAgent } from "./agents/engine";
 import { getEASBuildStatus } from "./integrations/eas";
 import { syncRevenueCatMetrics } from "./integrations/revenuecat";
 import { submitForASCReview } from "./integrations/asc";
-import { getSchedulerStatus } from "./scheduler";
+import { getSchedulerStatus, setMaxPerDay, setMaxParallel } from "./scheduler";
 
 function slugify(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -453,12 +453,29 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         queued,
         appsCompletedToday,
         maxParallel: schedulerInfo.maxParallel,
+        maxPerDay: schedulerInfo.maxPerDay,
+        dailyLimitReached: appsCompletedToday >= schedulerInfo.maxPerDay,
         lastDiscovery: schedulerInfo.lastDiscovery,
         nextDiscovery: schedulerInfo.nextDiscovery,
         discoveryRunning: schedulerInfo.discoveryRunning,
       });
     } catch {
       res.status(500).json({ error: "Failed to get scheduler status" });
+    }
+  });
+
+  app.post("/api/scheduler/settings", async (req, res) => {
+    try {
+      const schema = z.object({
+        maxPerDay: z.number().int().min(1).max(200).optional(),
+        maxParallel: z.number().int().min(1).max(10).optional(),
+      });
+      const { maxPerDay, maxParallel } = schema.parse(req.body);
+      if (maxPerDay !== undefined) setMaxPerDay(maxPerDay);
+      if (maxParallel !== undefined) setMaxParallel(maxParallel);
+      res.json({ ok: true, maxPerDay, maxParallel });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message ?? "Invalid settings" });
     }
   });
 
