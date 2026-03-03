@@ -501,5 +501,81 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
+  // Create a new project and immediately run the full code-gen pipeline (Gemini → Stitch → Claude → Snack)
+  app.post("/api/admin/force-generate", async (req, res) => {
+    const { name, category, description, bundleId } = req.body as {
+      name?: string; category?: string; description?: string; bundleId?: string;
+    };
+    if (!name || !category) {
+      return res.status(400).json({ error: "name and category are required" });
+    }
+    try {
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      const generatedBundleId = bundleId ?? `com.atlas.${slug.replace(/-/g, "").replace(/[^a-z0-9]/g, "")}`;
+      const project = await storage.createProject({
+        name,
+        category: category ?? "utilities",
+        description: description ?? `${name} — Atlas-generated app`,
+        bundleId: generatedBundleId,
+        slug: `${slug}-${Date.now()}`,
+        track: "experiment",
+        phase: "ready_for_eas",
+        status: "active",
+        runStatus: "idle",
+      });
+
+      console.log(`[ForceGenerate] Created "${name}" (${project.id}) — starting Stitch pipeline...`);
+      await runAgent(project, "ready_for_eas");
+
+      const updated = await storage.getProjectById(project.id);
+      return res.json({
+        success: true,
+        projectId: project.id,
+        name,
+        snackUrl: updated?.snackUrl ?? null,
+        message: updated?.snackUrl
+          ? `Stitch pipeline complete — Gemini + Stitch + Claude generated "${name}"`
+          : `Pipeline ran — check server logs for details`,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(`[ForceGenerate] Error for "${name}":`, msg);
+      return res.status(500).json({ error: msg });
+    }
+  });
+
+  // Force re-run the full code-gen pipeline (Gemini → Stitch → Claude → Snack) on an existing project
+  app.post("/api/admin/force-regenerate/:id", async (req, res) => {
+    try {
+      const project = await storage.getProjectById(req.params.id);
+      if (!project) return res.status(404).json({ error: `Project not found: ${req.params.id}` });
+
+      await storage.updateProject(project.id, {
+        phase: "ready_for_eas",
+        runStatus: "idle",
+      });
+
+      const fresh = await storage.getProjectById(project.id);
+      console.log(`[ForceRegenerate] Re-running Stitch pipeline for "${project.name}" (${project.id})`);
+
+      await runAgent(fresh!, "ready_for_eas");
+
+      const updated = await storage.getProjectById(project.id);
+      return res.json({
+        success: true,
+        name: project.name,
+        projectId: project.id,
+        snackUrl: updated?.snackUrl ?? null,
+        message: updated?.snackUrl
+          ? `Stitch pipeline complete for "${project.name}"`
+          : `Pipeline ran — check server logs for details`,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(`[ForceRegenerate] Error:`, msg);
+      return res.status(500).json({ error: msg });
+    }
+  });
+
   return httpServer;
 }
