@@ -5,6 +5,8 @@ import { z } from "zod";
 import { PHASES, AGENTS } from "@shared/schema";
 import { runAgent, runStitchCodegen } from "./agents/engine";
 import { generateReplitLink, buildReplitPrompt } from "./integrations/replit-link";
+import { generateStitchScreens } from "./integrations/stitch-design";
+import { generateGeminiDesignSpec, parseGeminiSpec } from "./integrations/gemini-design";
 import { getEASBuildStatus } from "./integrations/eas";
 import { syncRevenueCatMetrics } from "./integrations/revenuecat";
 import { submitForASCReview } from "./integrations/asc";
@@ -585,13 +587,43 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const project = await storage.getProjectById(req.params.id);
       if (!project) return res.status(404).json({ error: `Project not found: ${req.params.id}` });
 
-      // Pull PRD content and any stored Stitch HTML from agent logs
       const logs = await storage.getLogs(project.id);
       const prdContent = logs.find(l => l.agent === "NovaPRD")?.output ?? "";
 
-      // Reconstruct Stitch screens from VulcanExpoBuilder log output if available
-      const vulcanLog = logs.find(l => l.agent === "VulcanExpoBuilder" && l.output?.includes("Screen"));
-      const stitchScreens: { screenshotUrl: string; htmlCode: string; title: string }[] = [];
+      // Re-run Gemini design spec to get onboarding data, then re-run Stitch
+      let stitchScreens: Awaited<ReturnType<typeof generateStitchScreens>> = [];
+      try {
+        const geminiSpec = await generateGeminiDesignSpec(
+          project.name,
+          project.category ?? "utilities",
+          project.description ?? "",
+        );
+        if (geminiSpec) {
+          const parsedSpec = parseGeminiSpec(geminiSpec);
+          const tabs = [
+            { name: parsedSpec.TAB1_NAME ?? "Home",     description: parsedSpec.TAB1_LAYOUT ?? "" },
+            { name: parsedSpec.TAB2_NAME ?? "List",     description: parsedSpec.TAB2_LAYOUT ?? "" },
+            { name: parsedSpec.TAB3_NAME ?? "Settings", description: parsedSpec.TAB3_LAYOUT ?? "" },
+          ];
+          const onboardCount = Math.min(parseInt(parsedSpec.ONBOARD_COUNT ?? "0", 10) || 0, 8);
+          const onboardingScreens: { title: string; visual: string }[] = [];
+          for (let i = 1; i <= onboardCount; i++) {
+            const title = parsedSpec[`ONBOARD_${i}_TITLE`];
+            const visual = parsedSpec[`ONBOARD_${i}_VISUAL`];
+            if (title && visual) onboardingScreens.push({ title, visual });
+          }
+          console.log(`[GenerateReplitLink] Stitch: ${onboardingScreens.length} onboarding + 3 main screens for "${project.name}"`);
+          stitchScreens = await generateStitchScreens(project.name, geminiSpec, tabs, onboardingScreens);
+
+          if (stitchScreens.length > 0) {
+            const screenshots = stitchScreens.map(s => ({ url: s.screenshotUrl, title: s.title, section: s.section }));
+            await storage.updateProject(project.id, { stitchScreenshots: JSON.stringify(screenshots) });
+            console.log(`[GenerateReplitLink] Stored ${screenshots.length} screenshots for "${project.name}"`);
+          }
+        }
+      } catch (stitchErr) {
+        console.warn(`[GenerateReplitLink] Stitch re-run failed: ${stitchErr}`);
+      }
 
       const replitPrompt = buildReplitPrompt(project, "", stitchScreens, prdContent);
       const replitLink = generateReplitLink(project, "", stitchScreens, prdContent);
@@ -603,6 +635,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         name: project.name,
         projectId: project.id,
         replitLink,
+        screenshotCount: stitchScreens.length,
         promptLength: replitPrompt.length,
       });
     } catch (err: unknown) {

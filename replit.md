@@ -1,5 +1,13 @@
 # Atlas — Autonomous App Factory
 
+## Recent Changes (Mar 2026)
+- **Expo Snack removed**: All projects now show the Replit card as the only build output
+- **Replit referral links**: All Replit Agent URLs go through `https://replit.com/refer/wealthmastermin?stack=Build&prompt=...`
+- **Onboarding spec in Gemini**: Gemini now outputs 5–8 onboarding screen specs per app (per category best practices)
+- **Stitch generates all screens**: Onboarding screens (5–8) + 3 main-tab screens = up to 11 screens per project
+- **Screenshot gallery**: Screenshots stored as JSON in `stitch_screenshots` DB column; displayed as horizontal-scroll phone frames above Replit card on project detail page
+- **DB column added**: `stitch_screenshots text` added to projects table
+
 A fully autonomous 24/7 mobile app factory dashboard that uses AI agents to discover market opportunities, build React Native/Expo apps, and ship them to the App Store — with zero human intervention required.
 
 ## Architecture Overview

@@ -297,10 +297,32 @@ ${staticBlueprint}`;
       { name: parsedSpec.TAB2_NAME ?? "List",     description: parsedSpec.TAB2_LAYOUT ?? "" },
       { name: parsedSpec.TAB3_NAME ?? "Settings", description: parsedSpec.TAB3_LAYOUT ?? "" },
     ];
-    stitchScreens = await generateStitchScreens(project.name, geminiSpec, tabs);
+
+    // Parse onboarding screens from Gemini spec
+    const onboardCount = Math.min(parseInt(parsedSpec.ONBOARD_COUNT ?? "0", 10) || 0, 8);
+    const onboardingScreens: { title: string; visual: string }[] = [];
+    for (let i = 1; i <= onboardCount; i++) {
+      const title = parsedSpec[`ONBOARD_${i}_TITLE`];
+      const visual = parsedSpec[`ONBOARD_${i}_VISUAL`];
+      if (title && visual) onboardingScreens.push({ title, visual });
+    }
+    console.log(`[Engine] Onboarding screens parsed: ${onboardingScreens.length} for "${project.name}"`);
+
+    stitchScreens = await generateStitchScreens(project.name, geminiSpec, tabs, onboardingScreens);
     if (stitchScreens.length > 0) {
       const withCode = stitchScreens.filter(s => s.htmlCode).length;
-      console.log(`[Engine] Stitch generated ${stitchScreens.length} screens (${withCode} with HTML code) for "${project.name}"`);
+      const onboardDone = stitchScreens.filter(s => s.section === "onboarding").length;
+      const mainDone = stitchScreens.filter(s => s.section === "main").length;
+      console.log(`[Engine] Stitch generated ${stitchScreens.length} screens (${onboardDone} onboarding + ${mainDone} main, ${withCode} with HTML) for "${project.name}"`);
+
+      // Store screenshot URLs in DB for UI display
+      try {
+        const screenshots = stitchScreens.map(s => ({ url: s.screenshotUrl, title: s.title, section: s.section }));
+        await storage.updateProject(project.id, { stitchScreenshots: JSON.stringify(screenshots) });
+        console.log(`[Engine] Stored ${screenshots.length} screenshot URLs for "${project.name}"`);
+      } catch (ssErr) {
+        console.warn(`[Engine] Screenshot storage failed for "${project.name}": ${ssErr}`);
+      }
 
       // Generate Replit Agent link for full production build (with DB, auth, real backend)
       try {

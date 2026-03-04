@@ -113,6 +113,42 @@ TYPOGRAPHY_HERO: [fontSize, fontWeight, fontStyle, color for hero metric]
 TYPOGRAPHY_SECTION: [fontSize, letterSpacing, textTransform, fontWeight for section headers]
 UNIQUE_ELEMENTS: [3 specific design features, comma-separated, e.g. "horizontal week day-strip with dot indicators, floating action button with spring animation, glass morphism modal with blur"]
 BRAND_FEEL: [one word: luxury | editorial | clinical | playful | bold | minimal | cinematic | brutalist | organic | techy]
+
+Now design the ONBOARDING FLOW. Study what high-converting onboarding looks like in THIS app's category:
+- Fitness apps (Whoop, Strava, Noom): goal → social proof → habit-setting → permission (notifications) → paywall
+- Recipe/food apps (Yummly, Mealime): cuisine preferences → dietary restrictions → servings → email → paywall
+- Finance/budgeting apps (Copilot, YNAB): connect bank teaser → value proposition → privacy trust → paywall
+- Productivity apps (Things 3, Fantastical): task creation demo → sync/integration → notifications → paywall
+- Health/wellness apps (Calm, Headspace): mood check-in → goal → sleep/stress target → social proof → paywall
+- Dating apps: photo upload → preferences → location → match preview → subscription
+
+Choose 5–8 screens that mirror proven high-converting patterns for THIS specific category. Each screen must have exactly one job:
+- Value hook (lead with the #1 outcome users want)
+- Personalisation question (makes users invested)
+- Social proof (testimonials, user count, press logos)
+- Feature reveal (show don't tell, with animation description)
+- Permission ask (notifications, location, contacts — always contextual)
+- Paywall/upsell (show pricing AFTER user is invested)
+
+Each screen: full-bleed visual (NO bottom nav bar, NO tab bar), progress dots, single CTA button, bold hero area.
+
+ONBOARD_COUNT: [number, 5–8]
+ONBOARD_1_TITLE: [short screen title, e.g. "Your Daily Streak"]
+ONBOARD_1_VISUAL: [Stitch prompt description — full-bleed background color/gradient, hero illustration or icon type, headline text style, CTA button style. No bottom nav. Progress dots.]
+ONBOARD_2_TITLE: [title]
+ONBOARD_2_VISUAL: [description]
+ONBOARD_3_TITLE: [title]
+ONBOARD_3_VISUAL: [description]
+ONBOARD_4_TITLE: [title]
+ONBOARD_4_VISUAL: [description]
+ONBOARD_5_TITLE: [title]
+ONBOARD_5_VISUAL: [description]
+ONBOARD_6_TITLE: [title, or omit if count < 6]
+ONBOARD_6_VISUAL: [description, or omit if count < 6]
+ONBOARD_7_TITLE: [title, or omit if count < 7]
+ONBOARD_7_VISUAL: [description, or omit if count < 7]
+ONBOARD_8_TITLE: [title, or omit if count < 8]
+ONBOARD_8_VISUAL: [description, or omit if count < 8]
 ---END_SPEC---`;
 
   const imageParts = DESIGN_REF_IMAGES.slice(0, 4).map(img => ({
@@ -134,13 +170,13 @@ BRAND_FEEL: [one word: luxury | editorial | clinical | playful | bold | minimal 
 
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 35_000);
+    const timeoutId = setTimeout(() => controller.abort(), 60_000);
 
     const response = await ai.models.generateContent({
       model: "gemini-2.5-flash",
       contents,
       config: {
-        maxOutputTokens: 1200,
+        maxOutputTokens: 4096,
       },
     });
 
@@ -148,7 +184,8 @@ BRAND_FEEL: [one word: luxury | editorial | clinical | playful | bold | minimal 
 
     const spec = response.text ?? null;
     if (spec) {
-      console.log(`[GeminiDesign] Generated unique spec for "${name}" (${spec.length} chars)`);
+      const hasOnboarding = spec.includes("ONBOARD_COUNT");
+      console.log(`[GeminiDesign] Generated spec for "${name}" (${spec.length} chars, onboarding=${hasOnboarding})`);
     }
     return spec;
   } catch (err: unknown) {

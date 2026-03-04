@@ -512,6 +512,78 @@ export default function ProjectDetail() {
         </Card>
 
         <div className="space-y-4 lg:col-span-2">
+          {(() => {
+            let screenshots: { url: string; title: string; section: string }[] = [];
+            try { screenshots = JSON.parse((project as any).stitchScreenshots ?? "[]"); } catch {}
+            if (screenshots.length === 0) return null;
+            const onboardingShots = screenshots.filter(s => s.section === "onboarding");
+            const mainShots = screenshots.filter(s => s.section === "main");
+            const showLabels = onboardingShots.length > 0 && mainShots.length > 0;
+            return (
+              <Card data-testid="card-mockup-gallery">
+                <CardHeader className="px-4 pt-4 pb-2">
+                  <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                    <span className="text-base">📱</span>
+                    App Mockups
+                    <Badge variant="outline" className="ml-auto text-[10px] px-1.5 py-0.5 border-border">
+                      {screenshots.length} screens
+                    </Badge>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="px-4 pb-4 pt-0 space-y-4">
+                  {showLabels && onboardingShots.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10px] font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-400">Onboarding Flow</span>
+                        <span className="text-[10px] text-muted-foreground">({onboardingShots.length} screens)</span>
+                      </div>
+                      <div className="flex gap-2 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden" style={{ scrollbarWidth: "none" }}>
+                        {onboardingShots.map((s, i) => (
+                          <div key={i} className="flex-shrink-0 flex flex-col items-center gap-1" data-testid={`mockup-onboarding-${i}`}>
+                            <div className="w-[100px] h-[185px] rounded-[18px] border-2 border-border overflow-hidden bg-muted">
+                              <img src={s.url} alt={s.title} className="w-full h-full object-cover" loading="lazy" />
+                            </div>
+                            <p className="text-[9px] text-muted-foreground truncate w-[100px] text-center">{s.title}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {showLabels && mainShots.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10px] font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-400">Main Screens</span>
+                        <span className="text-[10px] text-muted-foreground">({mainShots.length} screens)</span>
+                      </div>
+                      <div className="flex gap-2 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden" style={{ scrollbarWidth: "none" }}>
+                        {mainShots.map((s, i) => (
+                          <div key={i} className="flex-shrink-0 flex flex-col items-center gap-1" data-testid={`mockup-main-${i}`}>
+                            <div className="w-[100px] h-[185px] rounded-[18px] border-2 border-border overflow-hidden bg-muted">
+                              <img src={s.url} alt={s.title} className="w-full h-full object-cover" loading="lazy" />
+                            </div>
+                            <p className="text-[9px] text-muted-foreground truncate w-[100px] text-center">{s.title}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {!showLabels && (
+                    <div className="flex gap-2 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden" style={{ scrollbarWidth: "none" }}>
+                      {screenshots.map((s, i) => (
+                        <div key={i} className="flex-shrink-0 flex flex-col items-center gap-1" data-testid={`mockup-screen-${i}`}>
+                          <div className="w-[100px] h-[185px] rounded-[18px] border-2 border-border overflow-hidden bg-muted">
+                            <img src={s.url} alt={s.title} className="w-full h-full object-cover" loading="lazy" />
+                          </div>
+                          <p className="text-[9px] text-muted-foreground truncate w-[100px] text-center">{s.title}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })()}
+
           <Card data-testid="card-replit-agent" className="border-[#F26207]/40 bg-[#F26207]/5">
             <CardHeader className="px-4 pt-4 pb-2">
               <CardTitle className="text-sm font-semibold flex items-center gap-2">

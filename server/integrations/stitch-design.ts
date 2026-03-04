@@ -7,9 +7,10 @@ export interface StitchScreen {
   screenshotUrl: string;
   htmlCode: string;
   title: string;
+  section: "onboarding" | "main";
 }
 
-function buildPrompt(
+function buildMainPrompt(
   appName: string,
   tabName: string,
   tabLayout: string,
@@ -28,6 +29,18 @@ function buildPrompt(
     return `Mobile app screen for "${appName}" — ${tabName} tab. Dark ${brandFeel} UI. Background ${bg}, accent ${acc}, surface cards ${surf}. Hero: ${heroType} — ${heroDetail}. ${tabLayout}. Cards: ${cardStyle}. Bottom nav bar, 3 tabs. App Store quality.`;
   }
   return `Mobile app screen for "${appName}" — ${tabName} tab. Background ${bg}, accent ${acc}, surface ${surf}. ${brandFeel} feel. ${tabLayout}. Cards: ${cardStyle}. Bottom nav visible. Clean list layout, domain data rows, uppercase section headers. Premium aesthetic.`;
+}
+
+function buildOnboardingPrompt(
+  appName: string,
+  screenTitle: string,
+  visualSpec: string,
+  spec: Record<string, string>,
+): string {
+  const bg = spec.PALETTE_BG ?? "#1A1A2E";
+  const acc = spec.PALETTE_ACC ?? "#7C3AED";
+  const brandFeel = spec.BRAND_FEEL ?? "premium";
+  return `Onboarding screen for "${appName}" — "${screenTitle}". ${visualSpec}. Background ${bg}, accent ${acc}. ${brandFeel} aesthetic. NO bottom navigation bar. NO tab bar. Progress dots indicator at bottom. Single prominent CTA button. Full-bleed hero area. App Store quality. Onboarding flow screen.`;
 }
 
 async function stitchPost(
@@ -99,18 +112,75 @@ async function fetchText(url: string): Promise<string | null> {
   } catch { return null; }
 }
 
+async function generateSingleScreen(
+  projectId: string,
+  label: string,
+  prompt: string,
+  section: "onboarding" | "main",
+): Promise<StitchScreen | null> {
+  try {
+    const { parsed: genParsed } = await toolCall("generate_screen_from_text", {
+      projectId,
+      prompt,
+      deviceType: "MOBILE",
+    }, 180_000);
+
+    const screenshotUrl = deepGet(genParsed, "downloadUrl") as string | undefined;
+    const genStr = JSON.stringify(genParsed ?? "");
+    const screenPathMatch = genStr.match(/projects\/\d+\/screens\/[a-f0-9]+/);
+    const fullScreenName = screenPathMatch?.[0];
+
+    console.log(`[StitchDesign] [${section}] "${label}": screenshot=${screenshotUrl ? "✓" : "✗"}, path=${fullScreenName ?? "missing"}`);
+
+    if (!screenshotUrl) {
+      console.warn(`[StitchDesign] No screenshot URL for "${label}" — skipping`);
+      return null;
+    }
+
+    let htmlCodeUrl: string | undefined;
+    let screenTitle = label;
+
+    if (fullScreenName) {
+      try {
+        const { parsed: screenParsed } = await toolCall("get_screen", { name: fullScreenName });
+        const screenObj = screenParsed as Record<string, unknown> | null;
+        screenTitle = (screenObj?.title as string | undefined) ?? label;
+        const htmlCodeObj = screenObj?.htmlCode as Record<string, unknown> | undefined;
+        htmlCodeUrl = htmlCodeObj?.downloadUrl as string | undefined;
+      } catch (gsErr) {
+        console.warn(`[StitchDesign] get_screen failed for "${label}": ${gsErr instanceof Error ? gsErr.message : String(gsErr)}`);
+      }
+    }
+
+    const htmlText = htmlCodeUrl ? await fetchText(htmlCodeUrl) : null;
+
+    return {
+      screenshotUrl,
+      htmlCode: htmlText ?? "",
+      title: screenTitle,
+      section,
+    };
+  } catch (err) {
+    console.warn(`[StitchDesign] Screen "${label}" error: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
+}
+
 export async function generateStitchScreens(
   appName: string,
   geminiSpec: string,
   tabs: { name: string; description: string }[],
+  onboardingScreens: { title: string; visual: string }[] = [],
 ): Promise<StitchScreen[]> {
   if (!STITCH_API_KEY) {
     console.log("[StitchDesign] STITCH_API_KEY not set — skipping");
     return [];
   }
 
-  const screenCount = Math.min(tabs.length, 3);
-  console.log(`[StitchDesign] Generating ${screenCount} screens for "${appName}"...`);
+  const totalOnboarding = Math.min(onboardingScreens.length, 8);
+  const totalMain = Math.min(tabs.length, 3);
+  const totalScreens = totalOnboarding + totalMain;
+  console.log(`[StitchDesign] Generating ${totalScreens} screens for "${appName}" (${totalOnboarding} onboarding + ${totalMain} main)...`);
 
   const parsed = parseGeminiSpec(geminiSpec);
   const screens: StitchScreen[] = [];
@@ -122,7 +192,6 @@ export async function generateStitchScreens(
       clientInfo: { name: "atlas", version: "1.0.0" },
     });
 
-    // Create project
     const { parsed: projParsed } = await toolCall("create_project", { title: appName });
     const projObj = projParsed as Record<string, unknown> | null;
     const projResourceName = projObj?.name as string | undefined;
@@ -135,70 +204,25 @@ export async function generateStitchScreens(
       : projResourceName;
     console.log(`[StitchDesign] Project: ${projectId}`);
 
-    // Generate each screen sequentially
-    for (let i = 0; i < screenCount; i++) {
-      const tab = tabs[i];
-      const prompt = buildPrompt(appName, tab.name, tab.description, parsed, i === 0);
-
-      try {
-        // Generate screen — slow, allow 3 minutes
-        const { parsed: genParsed } = await toolCall("generate_screen_from_text", {
-          projectId,
-          prompt,
-          deviceType: "MOBILE",
-        }, 180_000);
-
-        // Extract screenshot URL from generate response
-        // Structure: outputComponents[0].design.screens[0].screenshot.downloadUrl
-        const screenshotUrlFromGen = deepGet(genParsed, "downloadUrl") as string | undefined;
-
-        // Find the full screen resource name — present as "projects/{id}/screens/{hexId}"
-        const genStr = JSON.stringify(genParsed ?? "");
-        const screenPathMatch = genStr.match(/projects\/\d+\/screens\/[a-f0-9]+/);
-        const fullScreenName = screenPathMatch?.[0];
-
-        console.log(`[StitchDesign] Screen "${tab.name}" gen: screenshotUrl=${screenshotUrlFromGen ? "found" : "missing"}, screenPath=${fullScreenName ?? "missing"}`);
-
-        // Get full screen details for htmlCode (best effort)
-        let htmlCodeUrl: string | undefined;
-        let screenTitle: string = tab.name;
-
-        if (fullScreenName) {
-          try {
-            const { parsed: screenParsed } = await toolCall("get_screen", { name: fullScreenName });
-            const screenObj = screenParsed as Record<string, unknown> | null;
-            screenTitle = (screenObj?.title as string | undefined) ?? tab.name;
-            const htmlCodeObj = screenObj?.htmlCode as Record<string, unknown> | undefined;
-            htmlCodeUrl = htmlCodeObj?.downloadUrl as string | undefined;
-            // get_screen screenshot URL captured (screenshotUrlFromGen from generate is preferred)
-          } catch (gsErr) {
-            console.warn(`[StitchDesign] get_screen failed for "${tab.name}": ${gsErr instanceof Error ? gsErr.message : String(gsErr)}`);
-          }
-        }
-
-        const screenshotUrl = screenshotUrlFromGen;
-
-        if (!screenshotUrl) {
-          console.warn(`[StitchDesign] No screenshot URL for "${tab.name}" — skipping`);
-          continue;
-        }
-
-        // Fetch HTML code text
-        const htmlText = htmlCodeUrl ? await fetchText(htmlCodeUrl) : null;
-
-        const screen: StitchScreen = {
-          screenshotUrl,
-          htmlCode: htmlText ?? "",
-          title: screenTitle,
-        };
-        screens.push(screen);
-        console.log(`[StitchDesign] Screen "${screenTitle}": screenshot URL ✓${htmlText ? `, ${Math.round(htmlText.length / 1024)}KB HTML` : ", no HTML"}`);
-      } catch (screenErr) {
-        console.warn(`[StitchDesign] Screen "${tab.name}" error: ${screenErr instanceof Error ? screenErr.message : String(screenErr)}`);
-      }
+    // Generate onboarding screens first
+    for (let i = 0; i < totalOnboarding; i++) {
+      const ob = onboardingScreens[i];
+      const prompt = buildOnboardingPrompt(appName, ob.title, ob.visual, parsed);
+      const screen = await generateSingleScreen(projectId, ob.title, prompt, "onboarding");
+      if (screen) screens.push(screen);
     }
 
-    console.log(`[StitchDesign] Done: ${screens.length}/${screenCount} screens for "${appName}"`);
+    // Then generate main-app tab screens
+    for (let i = 0; i < totalMain; i++) {
+      const tab = tabs[i];
+      const prompt = buildMainPrompt(appName, tab.name, tab.description, parsed, i === 0);
+      const screen = await generateSingleScreen(projectId, tab.name, prompt, "main");
+      if (screen) screens.push(screen);
+    }
+
+    const onboardDone = screens.filter(s => s.section === "onboarding").length;
+    const mainDone = screens.filter(s => s.section === "main").length;
+    console.log(`[StitchDesign] Done: ${screens.length}/${totalScreens} screens for "${appName}" (${onboardDone} onboarding, ${mainDone} main)`);
     return screens;
   } catch (err) {
     console.warn(`[StitchDesign] Pipeline error for "${appName}": ${err instanceof Error ? err.message : String(err)}`);
