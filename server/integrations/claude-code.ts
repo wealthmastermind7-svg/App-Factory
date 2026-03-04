@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import type { StitchScreen } from "./stitch-design";
 
 const CLAUDE_BASE = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL;
 const CLAUDE_KEY = process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY;
@@ -16,11 +17,30 @@ function getClient(): Anthropic | null {
   return client;
 }
 
+async function fetchImageAsBase64(url: string): Promise<{ data: string; mimeType: string } | null> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+    if (!res.ok) {
+      console.warn(`[ClaudeCode] Image fetch failed: ${res.status} ${url.slice(0, 80)}`);
+      return null;
+    }
+    const buf = await res.arrayBuffer();
+    const ct = res.headers.get("content-type") ?? "image/png";
+    const mimeType = ct.split(";")[0].trim() as "image/png" | "image/jpeg" | "image/gif" | "image/webp";
+    const data = Buffer.from(buf).toString("base64");
+    console.log(`[ClaudeCode] Fetched image: ${buf.byteLength} bytes → ${data.length} b64 chars (${mimeType})`);
+    return { data, mimeType };
+  } catch (err) {
+    console.warn(`[ClaudeCode] Image fetch error: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
+}
+
 export async function generateClaudeAppCode(
   projectName: string,
   systemPrompt: string,
   userPrompt: string,
-  stitchImages?: string[],
+  stitchScreens?: StitchScreen[],
 ): Promise<string | null> {
   const anthropic = getClient();
   if (!anthropic) {
@@ -29,30 +49,79 @@ export async function generateClaudeAppCode(
   }
 
   try {
-    const hasImages = stitchImages && stitchImages.length > 0;
+    const hasScreens = stitchScreens && stitchScreens.length > 0;
 
-    if (hasImages) {
-      console.log(`[ClaudeCode] Sending Stitch visual reference (${stitchImages!.length} screens) to Claude Opus 4.6 for "${projectName}"...`);
+    if (hasScreens) {
+      console.log(`[ClaudeCode] Fetching ${stitchScreens!.length} Stitch images for "${projectName}"...`);
     } else {
       console.log(`[ClaudeCode] claude-opus-4-6 generating code for "${projectName}"...`);
     }
 
-    const userContent: Anthropic.MessageParam["content"] = hasImages
-      ? [
-          ...stitchImages!.map((b64) => ({
+    let userContent: Anthropic.MessageParam["content"];
+
+    if (hasScreens) {
+      // Download all images in parallel
+      const imageResults = await Promise.all(
+        stitchScreens!.map(s => fetchImageAsBase64(s.screenshotUrl))
+      );
+
+      const blocks: Anthropic.ContentBlockParam[] = [];
+      let imagesIncluded = 0;
+
+      for (let i = 0; i < stitchScreens!.length; i++) {
+        const screen = stitchScreens![i];
+        const img = imageResults[i];
+
+        if (img) {
+          blocks.push({
             type: "image" as const,
             source: {
               type: "base64" as const,
-              media_type: "image/png" as const,
-              data: b64,
+              media_type: img.mimeType as "image/png" | "image/jpeg" | "image/gif" | "image/webp",
+              data: img.data,
             },
-          })),
-          {
+          });
+          imagesIncluded++;
+        }
+
+        if (screen.htmlCode) {
+          blocks.push({
             type: "text" as const,
-            text: `The ${stitchImages!.length} Google Stitch screenshots above show EXACTLY how this app must look — Tab1, Tab2, Tab3 in order. Your React Native code MUST implement this precise visual design: same color palette, same layout structure, same component arrangement, same hero treatment.\n\n${userPrompt}`,
-          },
-        ]
-      : userPrompt;
+            text: `[SCREEN ${i + 1} — ${screen.title} — HTML/CSS SOURCE]\n\`\`\`html\n${screen.htmlCode.slice(0, 6000)}\n\`\`\``,
+          });
+        }
+      }
+
+      console.log(`[ClaudeCode] Sending ${imagesIncluded}/${stitchScreens!.length} images + HTML to Claude Opus 4.6 for "${projectName}"...`);
+
+      const hasImages = imagesIncluded > 0;
+      const hasCode = stitchScreens!.some(s => s.htmlCode);
+
+      let instrText: string;
+      if (hasImages && hasCode) {
+        instrText = `You have received ${stitchScreens!.length} Google Stitch screen designs above — each as a PNG screenshot PLUS its HTML/CSS source code. Use BOTH to implement the design:
+• PNG images: exact visual appearance — colors, spacing, layout, component hierarchy
+• HTML/CSS code: precise color values (hex codes), component structure, typography, and styling details
+
+Translate this design faithfully into React Native code: extract exact hex colors from the HTML, replicate the layout structure, maintain the same visual hierarchy and spacing rhythm.
+
+${userPrompt}`;
+      } else if (hasCode) {
+        instrText = `You have received ${stitchScreens!.length} Google Stitch screen designs above as HTML/CSS source code. Use this to implement the design:
+• Extract exact hex colors from CSS custom properties and inline styles
+• Replicate the layout structure in React Native
+• Maintain the same visual hierarchy, spacing, and component arrangement
+
+${userPrompt}`;
+      } else {
+        instrText = userPrompt;
+      }
+
+      blocks.push({ type: "text" as const, text: instrText });
+      userContent = blocks;
+    } else {
+      userContent = userPrompt;
+    }
 
     const message = await anthropic.messages.create({
       model: "claude-opus-4-6",
@@ -73,14 +142,15 @@ export async function generateClaudeAppCode(
     code = code.replace(/^```(?:jsx?|tsx?|javascript|typescript)?\n?/m, "").replace(/\n?```\s*$/m, "").trim();
 
     if (code.includes("import") && code.includes("export default")) {
-      console.log(`[ClaudeCode] Generated ${code.length} chars of premium React Native code for "${projectName}"`);
+      console.log(`[ClaudeCode] Generated ${code.length} chars for "${projectName}"`);
       return code;
     }
 
     console.warn(`[ClaudeCode] Output invalid for "${projectName}" — missing import/export default`);
     return null;
   } catch (err: unknown) {
-    console.error(`[ClaudeCode] Failed for "${projectName}":`, err instanceof Error ? err.message : String(err));
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`[ClaudeCode] Failed for "${projectName}": ${msg}`);
     return null;
   }
 }

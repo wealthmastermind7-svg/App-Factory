@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { z } from "zod";
 import { PHASES, AGENTS } from "@shared/schema";
-import { runAgent } from "./agents/engine";
+import { runAgent, runStitchCodegen } from "./agents/engine";
 import { getEASBuildStatus } from "./integrations/eas";
 import { syncRevenueCatMetrics } from "./integrations/revenuecat";
 import { submitForASCReview } from "./integrations/asc";
@@ -556,19 +556,20 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       });
 
       const fresh = await storage.getProjectById(project.id);
-      console.log(`[ForceRegenerate] Re-running Stitch pipeline for "${project.name}" (${project.id})`);
+      console.log(`[ForceRegenerate] Running Gemini→Stitch→Claude pipeline for "${project.name}" (${project.id})`);
 
-      await runAgent(fresh!, "ready_for_eas");
+      // Use runStitchCodegen to bypass Moonshot agent and go straight to Stitch+Claude
+      const newSnackUrl = await runStitchCodegen(fresh!);
 
       const updated = await storage.getProjectById(project.id);
       return res.json({
         success: true,
         name: project.name,
         projectId: project.id,
-        snackUrl: updated?.snackUrl ?? null,
-        message: updated?.snackUrl
-          ? `Stitch pipeline complete for "${project.name}"`
-          : `Pipeline ran — check server logs for details`,
+        snackUrl: newSnackUrl ?? updated?.snackUrl ?? null,
+        message: newSnackUrl
+          ? `Stitch pipeline complete for "${project.name}": ${newSnackUrl}`
+          : `Pipeline ran but no new Snack URL — check server logs for details`,
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);

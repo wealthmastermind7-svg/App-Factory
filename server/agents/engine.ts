@@ -6,7 +6,7 @@ import { generatePremiumAppCode } from "../integrations/app-template";
 import { syncRevenueCatMetrics, createRevenueCatApp } from "../integrations/revenuecat";
 import { uploadASCMetadata, findOrCreateASCApp } from "../integrations/asc";
 import { generateGeminiDesignSpec, generateGeminiAppCode, parseGeminiSpec } from "../integrations/gemini-design";
-import { generateStitchScreens } from "../integrations/stitch-design";
+import { generateStitchScreens, type StitchScreen } from "../integrations/stitch-design";
 import { generateClaudeAppCode } from "../integrations/claude-code";
 import { buildVulcanPrompt } from "./vulcan-expo-builder";
 import type { Project } from "@shared/schema";
@@ -75,6 +75,34 @@ function parseASCMetadata(text: string): {
     promotionalText: extract("PROMOTIONAL TEXT")?.slice(0, 170),
     description: descMatch?.[0]?.replace(/^DESCRIPTION[:\s]*/i, "").trim().slice(0, 4000),
   };
+}
+
+/**
+ * Run only the Stitch+Claude code generation pipeline for an existing project,
+ * then publish to Expo Snack. Used by force-regenerate endpoint to bypass the
+ * Moonshot agent and go straight to the visual design pipeline.
+ */
+export async function runStitchCodegen(project: Project): Promise<string | null> {
+  console.log(`[StitchCodegen] Running Gemini→Stitch→Claude pipeline for "${project.name}"...`);
+  const aiCode = await generateAIAppCode(project);
+  if (!aiCode) {
+    console.warn(`[StitchCodegen] No code generated for "${project.name}"`);
+    return null;
+  }
+  const snackUrl = await publishToSnack(project, aiCode);
+  if (snackUrl) {
+    await storage.updateProject(project.id, { snackUrl, phase: "uploaded", runStatus: "idle" });
+    await storage.createLog({
+      projectId: project.id,
+      agent: "VulcanExpoBuilder",
+      phase: "ready_for_eas",
+      message: `Stitch+Claude pipeline complete — Expo Snack published`,
+      level: "success",
+      output: snackUrl,
+    });
+    console.log(`[StitchCodegen] Done for "${project.name}": ${snackUrl}`);
+  }
+  return snackUrl ?? null;
 }
 
 export async function getRunningCount(): Promise<number> {
@@ -260,7 +288,7 @@ ${staticBlueprint}`;
 
 
   // Stage 1b: Stitch generates actual visual screen mockups from the Gemini spec
-  let stitchImages: string[] = [];
+  let stitchScreens: StitchScreen[] = [];
   if (geminiSpec) {
     const parsedSpec = parseGeminiSpec(geminiSpec);
     const tabs = [
@@ -268,9 +296,10 @@ ${staticBlueprint}`;
       { name: parsedSpec.TAB2_NAME ?? "List",     description: parsedSpec.TAB2_LAYOUT ?? "" },
       { name: parsedSpec.TAB3_NAME ?? "Settings", description: parsedSpec.TAB3_LAYOUT ?? "" },
     ];
-    stitchImages = await generateStitchScreens(project.name, geminiSpec, tabs);
-    if (stitchImages.length > 0) {
-      console.log(`[Engine] Stitch generated ${stitchImages.length} visual mockups for "${project.name}"`);
+    stitchScreens = await generateStitchScreens(project.name, geminiSpec, tabs);
+    if (stitchScreens.length > 0) {
+      const withCode = stitchScreens.filter(s => s.htmlCode).length;
+      console.log(`[Engine] Stitch generated ${stitchScreens.length} screens (${withCode} with HTML code) for "${project.name}"`);
     }
   }
 
@@ -279,7 +308,7 @@ ${staticBlueprint}`;
   console.log(`[VulcanExpoBuilder] Prompt ready for "${project.name}" (${cat}) — sys:${systemPrompt.length} user:${userPrompt.length} chars`);
 
   // Stage 3: Claude Opus 4.6 — primary code generator (multimodal when Stitch images available)
-  const claudeCode = await generateClaudeAppCode(project.name, systemPrompt, userPrompt, stitchImages);
+  const claudeCode = await generateClaudeAppCode(project.name, systemPrompt, userPrompt, stitchScreens);
   if (claudeCode) return claudeCode;
 
   // Stage 4: Gemini 2.5 Flash — secondary fallback

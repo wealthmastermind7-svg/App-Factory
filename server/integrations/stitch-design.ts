@@ -1,15 +1,15 @@
-import { spawn } from "child_process";
 import { parseGeminiSpec } from "./gemini-design";
 
 const STITCH_API_KEY = process.env.STITCH_API_KEY;
+const STITCH_URL = "https://stitch.googleapis.com/mcp";
 
-interface McpResponse {
-  id: number | string;
-  result?: unknown;
-  error?: { message: string };
+export interface StitchScreen {
+  screenshotUrl: string;
+  htmlCode: string;
+  title: string;
 }
 
-function buildScreenDescription(
+function buildPrompt(
   appName: string,
   tabName: string,
   tabLayout: string,
@@ -25,274 +25,183 @@ function buildScreenDescription(
   const brandFeel = spec.BRAND_FEEL ?? "premium";
 
   if (isHero) {
-    return `Mobile app screen for "${appName}", tab: ${tabName}. Dark premium UI with background color ${bg}, accent color ${acc}, surface cards in ${surf}. ${brandFeel} brand feel. Hero section: ${heroType} style — ${heroDetail}. ${tabLayout}. Card treatment: ${cardStyle}. Bottom navigation bar with 3 tabs. Haptic-ready touch targets with proper 8pt spacing system. App Store quality design.`;
+    return `Mobile app screen for "${appName}" — ${tabName} tab. Dark ${brandFeel} UI. Background ${bg}, accent ${acc}, surface cards ${surf}. Hero: ${heroType} — ${heroDetail}. ${tabLayout}. Cards: ${cardStyle}. Bottom nav bar, 3 tabs. App Store quality.`;
   }
-  return `Mobile app screen for "${appName}", tab: ${tabName}. Same color palette — background ${bg}, accent ${acc}, surface ${surf}. ${brandFeel} brand feel. ${tabLayout}. Card style: ${cardStyle}. Bottom navigation bar visible. Clean, structured list layout with domain-specific data rows. Micro-label section headers in uppercase. Premium, funded-startup aesthetic.`;
+  return `Mobile app screen for "${appName}" — ${tabName} tab. Background ${bg}, accent ${acc}, surface ${surf}. ${brandFeel} feel. ${tabLayout}. Cards: ${cardStyle}. Bottom nav visible. Clean list layout, domain data rows, uppercase section headers. Premium aesthetic.`;
+}
+
+async function stitchPost(
+  method: string,
+  params: Record<string, unknown>,
+  timeoutMs = 60_000,
+): Promise<Record<string, unknown>> {
+  const res = await fetch(STITCH_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Accept": "application/json",
+      "X-Goog-Api-Key": STITCH_API_KEY!,
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method, params }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Stitch HTTP ${res.status}: ${text.slice(0, 200)}`);
+
+  let data: Record<string, unknown>;
+  try { data = JSON.parse(text); } catch { throw new Error(`Stitch bad JSON: ${text.slice(0, 200)}`); }
+  return data;
+}
+
+async function toolCall(
+  name: string,
+  args: Record<string, unknown>,
+  timeoutMs = 60_000,
+): Promise<{ text: string; parsed: unknown }> {
+  const data = await stitchPost("tools/call", { name, arguments: args }, timeoutMs);
+  const result = data.result as Record<string, unknown> | undefined;
+  const isError = result?.isError === true;
+  const content = result?.content as Array<{ type: string; text?: string }> | undefined;
+  const text = content?.[0]?.text ?? JSON.stringify(result ?? data);
+  if (isError) throw new Error(`Stitch tool error (${name}): ${text.slice(0, 200)}`);
+
+  let parsed: unknown = null;
+  try { parsed = JSON.parse(text); } catch { parsed = null; }
+  return { text, parsed };
+}
+
+function deepGet(obj: unknown, ...keys: string[]): unknown {
+  if (!obj || typeof obj !== "object") return undefined;
+  if (Array.isArray(obj)) {
+    for (const item of obj) {
+      const r = deepGet(item, ...keys);
+      if (r !== undefined) return r;
+    }
+    return undefined;
+  }
+  const o = obj as Record<string, unknown>;
+  for (const key of keys) {
+    if (key in o && o[key] !== undefined) return o[key];
+  }
+  for (const val of Object.values(o)) {
+    const r = deepGet(val, ...keys);
+    if (r !== undefined) return r;
+  }
+  return undefined;
+}
+
+async function fetchText(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+    if (!res.ok) return null;
+    return await res.text();
+  } catch { return null; }
 }
 
 export async function generateStitchScreens(
   appName: string,
   geminiSpec: string,
   tabs: { name: string; description: string }[],
-): Promise<string[]> {
+): Promise<StitchScreen[]> {
   if (!STITCH_API_KEY) {
     console.log("[StitchDesign] STITCH_API_KEY not set — skipping");
     return [];
   }
 
-  console.log(`[StitchDesign] Generating ${tabs.length} screens for "${appName}"...`);
+  const screenCount = Math.min(tabs.length, 3);
+  console.log(`[StitchDesign] Generating ${screenCount} screens for "${appName}"...`);
 
-  return new Promise((resolve) => {
-    const timeoutId = setTimeout(() => {
-      console.warn(`[StitchDesign] Timeout for "${appName}" — returning empty`);
-      child.kill();
-      resolve([]);
-    }, 45_000);
+  const parsed = parseGeminiSpec(geminiSpec);
+  const screens: StitchScreen[] = [];
 
-    const parsed = parseGeminiSpec(geminiSpec);
-    const images: string[] = [];
-    let msgId = 1;
-    let buffer = "";
-    let projectId: string | null = null;
-    let phase: "init" | "create_project" | "generating" | "done" = "init";
-    let screenQueue: { name: string; description: string; isHero: boolean }[] = [];
-    let currentScreenIdx = 0;
-    let pendingScreenId: string | null = null;
-    let screenPhase: "generate" | "get_image" = "generate";
-
-    const child = spawn("npx", ["-y", "stitch-mcp"], {
-      env: { ...process.env, STITCH_API_KEY },
-      stdio: ["pipe", "pipe", "pipe"],
+  try {
+    await stitchPost("initialize", {
+      protocolVersion: "2024-11-05",
+      capabilities: {},
+      clientInfo: { name: "atlas", version: "1.0.0" },
     });
 
-    child.stderr.on("data", (d: Buffer) => {
-      const msg = d.toString().trim();
-      if (msg) console.log(`[StitchDesign] stderr: ${msg.slice(0, 120)}`);
-    });
-
-    function send(obj: object) {
-      const line = JSON.stringify(obj) + "\n";
-      child.stdin.write(line);
+    // Create project
+    const { parsed: projParsed } = await toolCall("create_project", { title: appName });
+    const projObj = projParsed as Record<string, unknown> | null;
+    const projResourceName = projObj?.name as string | undefined;
+    if (!projResourceName) {
+      console.warn(`[StitchDesign] No project name returned — raw: ${JSON.stringify(projParsed).slice(0, 200)}`);
+      return [];
     }
+    const projectId = projResourceName.startsWith("projects/")
+      ? projResourceName.slice("projects/".length)
+      : projResourceName;
+    console.log(`[StitchDesign] Project: ${projectId}`);
 
-    function nextId() {
-      return msgId++;
-    }
+    // Generate each screen sequentially
+    for (let i = 0; i < screenCount; i++) {
+      const tab = tabs[i];
+      const prompt = buildPrompt(appName, tab.name, tab.description, parsed, i === 0);
 
-    function finish() {
-      clearTimeout(timeoutId);
-      try { child.kill(); } catch {}
-      resolve(images);
-    }
+      try {
+        // Generate screen — slow, allow 3 minutes
+        const { parsed: genParsed } = await toolCall("generate_screen_from_text", {
+          projectId,
+          prompt,
+          deviceType: "MOBILE",
+        }, 180_000);
 
-    function processNextScreen() {
-      if (currentScreenIdx >= screenQueue.length) {
-        console.log(`[StitchDesign] Generated ${images.length} screens for "${appName}"`);
-        finish();
-        return;
-      }
+        // Extract screenshot URL from generate response
+        // Structure: outputComponents[0].design.screens[0].screenshot.downloadUrl
+        const screenshotUrlFromGen = deepGet(genParsed, "downloadUrl") as string | undefined;
 
-      const screen = screenQueue[currentScreenIdx];
-      if (screenPhase === "generate") {
-        send({
-          jsonrpc: "2.0",
-          id: nextId(),
-          method: "tools/call",
-          params: {
-            name: "generate_screen_from_text",
-            arguments: {
-              projectId,
-              name: screen.name,
-              description: buildScreenDescription(
-                appName,
-                screen.name,
-                screen.description,
-                parsed,
-                screen.isHero,
-              ),
-            },
-          },
-        });
-      }
-    }
+        // Find the full screen resource name — present as "projects/{id}/screens/{hexId}"
+        const genStr = JSON.stringify(genParsed ?? "");
+        const screenPathMatch = genStr.match(/projects\/\d+\/screens\/[a-f0-9]+/);
+        const fullScreenName = screenPathMatch?.[0];
 
-    child.stdout.on("data", (chunk: Buffer) => {
-      buffer += chunk.toString();
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
+        console.log(`[StitchDesign] Screen "${tab.name}" gen: screenshotUrl=${screenshotUrlFromGen ? "found" : "missing"}, screenPath=${fullScreenName ?? "missing"}`);
 
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
+        // Get full screen details for htmlCode (best effort)
+        let htmlCodeUrl: string | undefined;
+        let screenTitle: string = tab.name;
 
-        let msg: McpResponse;
-        try {
-          msg = JSON.parse(trimmed);
-        } catch {
+        if (fullScreenName) {
+          try {
+            const { parsed: screenParsed } = await toolCall("get_screen", { name: fullScreenName });
+            const screenObj = screenParsed as Record<string, unknown> | null;
+            screenTitle = (screenObj?.title as string | undefined) ?? tab.name;
+            const htmlCodeObj = screenObj?.htmlCode as Record<string, unknown> | undefined;
+            htmlCodeUrl = htmlCodeObj?.downloadUrl as string | undefined;
+            // get_screen screenshot URL captured (screenshotUrlFromGen from generate is preferred)
+          } catch (gsErr) {
+            console.warn(`[StitchDesign] get_screen failed for "${tab.name}": ${gsErr instanceof Error ? gsErr.message : String(gsErr)}`);
+          }
+        }
+
+        const screenshotUrl = screenshotUrlFromGen;
+
+        if (!screenshotUrl) {
+          console.warn(`[StitchDesign] No screenshot URL for "${tab.name}" — skipping`);
           continue;
         }
 
-        if (msg.error) {
-          console.warn(`[StitchDesign] MCP error for "${appName}": ${msg.error.message}`);
-          finish();
-          return;
-        }
+        // Fetch HTML code text
+        const htmlText = htmlCodeUrl ? await fetchText(htmlCodeUrl) : null;
 
-        const result = msg.result as Record<string, unknown> | undefined;
-
-        if (phase === "init") {
-          // Received initialized — create project
-          phase = "create_project";
-          send({
-            jsonrpc: "2.0",
-            id: nextId(),
-            method: "tools/call",
-            params: {
-              name: "create_project",
-              arguments: { name: appName, description: `Atlas app: ${appName}` },
-            },
-          });
-          return;
-        }
-
-        if (phase === "create_project") {
-          // Extract projectId from result
-          const content = (result?.content as Array<{ type: string; text: string }> | undefined);
-          const text = content?.[0]?.text ?? "";
-          const match = text.match(/"?id"?\s*[:=]\s*"?([a-zA-Z0-9_-]+)"?/) ??
-                        text.match(/project[_\s]?id[^a-zA-Z0-9]*([a-zA-Z0-9_-]+)/i);
-          if (match) {
-            projectId = match[1];
-          } else {
-            // Try JSON parse of the text content
-            try {
-              const parsed2 = JSON.parse(text);
-              projectId = parsed2.id ?? parsed2.projectId ?? parsed2.project_id ?? null;
-            } catch {}
-          }
-
-          if (!projectId) {
-            console.warn(`[StitchDesign] Could not extract projectId for "${appName}" — raw: ${text.slice(0, 200)}`);
-            finish();
-            return;
-          }
-
-          // Set up screen queue
-          screenQueue = tabs.slice(0, 3).map((t, i) => ({
-            name: t.name,
-            description: t.description,
-            isHero: i === 0,
-          }));
-          phase = "generating";
-          screenPhase = "generate";
-          currentScreenIdx = 0;
-          processNextScreen();
-          return;
-        }
-
-        if (phase === "generating") {
-          if (screenPhase === "generate") {
-            // Extract screenId
-            const content = (result?.content as Array<{ type: string; text: string }> | undefined);
-            const text = content?.[0]?.text ?? "";
-            let screenId: string | null = null;
-            const m = text.match(/"?id"?\s*[:=]\s*"?([a-zA-Z0-9_-]+)"?/) ??
-                      text.match(/screen[_\s]?id[^a-zA-Z0-9]*([a-zA-Z0-9_-]+)/i);
-            if (m) {
-              screenId = m[1];
-            } else {
-              try {
-                const p = JSON.parse(text);
-                screenId = p.id ?? p.screenId ?? p.screen_id ?? null;
-              } catch {}
-            }
-
-            if (!screenId) {
-              console.warn(`[StitchDesign] No screenId for screen ${currentScreenIdx} of "${appName}" — raw: ${text.slice(0, 200)}`);
-              // Skip this screen, move on
-              currentScreenIdx++;
-              processNextScreen();
-              return;
-            }
-
-            pendingScreenId = screenId;
-            screenPhase = "get_image";
-            send({
-              jsonrpc: "2.0",
-              id: nextId(),
-              method: "tools/call",
-              params: {
-                name: "get_screen_image",
-                arguments: { screenId: pendingScreenId },
-              },
-            });
-            return;
-          }
-
-          if (screenPhase === "get_image") {
-            // Extract base64 image
-            const content = (result?.content as Array<{ type: string; text?: string; data?: string; mimeType?: string }> | undefined);
-            let b64: string | null = null;
-
-            if (content) {
-              for (const block of content) {
-                if (block.type === "image" && block.data) {
-                  b64 = block.data;
-                  break;
-                }
-                if (block.type === "text" && block.text) {
-                  // Some implementations return base64 in a text block
-                  const m = block.text.match(/data:image\/[a-z]+;base64,([A-Za-z0-9+/=]+)/);
-                  if (m) { b64 = m[1]; break; }
-                  // Or raw base64
-                  if (/^[A-Za-z0-9+/]{100,}={0,2}$/.test(block.text.trim())) {
-                    b64 = block.text.trim();
-                    break;
-                  }
-                }
-              }
-            }
-
-            if (b64) {
-              images.push(b64);
-            } else {
-              console.warn(`[StitchDesign] No image data for screen ${currentScreenIdx} of "${appName}"`);
-            }
-
-            currentScreenIdx++;
-            screenPhase = "generate";
-            pendingScreenId = null;
-            processNextScreen();
-            return;
-          }
-        }
+        const screen: StitchScreen = {
+          screenshotUrl,
+          htmlCode: htmlText ?? "",
+          title: screenTitle,
+        };
+        screens.push(screen);
+        console.log(`[StitchDesign] Screen "${screenTitle}": screenshot URL ✓${htmlText ? `, ${Math.round(htmlText.length / 1024)}KB HTML` : ", no HTML"}`);
+      } catch (screenErr) {
+        console.warn(`[StitchDesign] Screen "${tab.name}" error: ${screenErr instanceof Error ? screenErr.message : String(screenErr)}`);
       }
-    });
+    }
 
-    child.on("error", (err) => {
-      console.warn(`[StitchDesign] Spawn error for "${appName}": ${err.message}`);
-      clearTimeout(timeoutId);
-      resolve([]);
-    });
-
-    child.on("close", (code) => {
-      if (phase !== "done") {
-        console.log(`[StitchDesign] Process closed (code ${code}) with ${images.length} images for "${appName}"`);
-        clearTimeout(timeoutId);
-        resolve(images);
-      }
-    });
-
-    // Send MCP initialize
-    send({
-      jsonrpc: "2.0",
-      id: nextId(),
-      method: "initialize",
-      params: {
-        protocolVersion: "2024-11-05",
-        capabilities: {},
-        clientInfo: { name: "atlas-stitch-client", version: "1.0.0" },
-      },
-    });
-  });
+    console.log(`[StitchDesign] Done: ${screens.length}/${screenCount} screens for "${appName}"`);
+    return screens;
+  } catch (err) {
+    console.warn(`[StitchDesign] Pipeline error for "${appName}": ${err instanceof Error ? err.message : String(err)}`);
+    return screens;
+  }
 }
