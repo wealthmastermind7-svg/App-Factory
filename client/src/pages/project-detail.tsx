@@ -629,6 +629,18 @@ export default function ProjectDetail() {
                       Copy prompt to clipboard
                     </Button>
                   )}
+                  <p className="text-[10px] text-muted-foreground text-center">
+                    New to Replit?{" "}
+                    <a
+                      href="https://replit.com/refer/wealthmastermin"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#F26207] hover:underline"
+                      data-testid="link-replit-referral"
+                    >
+                      Create a free account →
+                    </a>
+                  </p>
                 </>
               ) : (
                 <div className="flex items-center gap-2 py-2 px-3 rounded-md bg-muted/40 border border-border">
