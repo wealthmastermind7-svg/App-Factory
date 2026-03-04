@@ -1,0 +1,244 @@
+Build a complete production iOS/Android app called "Fitforgex".
+
+## Concept
+Gym exercises app. More than 1300 exercuses and an ai coach
+Category: productivity | Bundle ID: com.atlas.fitforgexe7jd
+
+## Tech Stack
+- React Native + Expo SDK 54 (TypeScript) — frontend
+- Express.js REST API — backend
+- PostgreSQL via Replit built-in DB (DATABASE_URL env var, use Drizzle ORM)
+- JWT authentication (email + password, bcrypt, access + refresh tokens)
+- RevenueCat SDK for subscriptions (hard paywall: 7-day free trial, then $4.99/month or $29.99/year)
+- Push notifications via Expo Notifications
+- AsyncStorage for offline caching
+
+## Visual Design (Google Stitch mockups)
+Background: #1A1B2C | Accent: #7C3AED | Surface: #272A3C
+Brand feel: premium dark | Hero: dashboard — 
+Cards: rounded elevated dark
+Bottom tab navigation: Home | Browse | Profile
+
+## Screen Designs (HTML/CSS reference — extract exact hex colors and layout from these)
+### Screen 1 — Fitforgex Home Dashboard
+```html
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Fitforgex Home Dashboard</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#7c3bed",
+                        "background-light": "#f7f6f8",
+                        "background-dark": "#1A1B2C",
+                        "surface": "#272A3C",
+                    },
+                    fontFamily: {
+                        "display": ["Manrope"]
+                    },
+                    borderRadius: {"DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "1rem", "2xl": "1.5rem", "full": "9999px"},
+                },
+            },
+        }
+    </script>
+<style>
+        body {
+            font-family: 'Manrope', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .metric-ring {
+            transform: rotate(-90deg);
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background-light dark:bg-background-dark text-slate-900 dark:text-slate-100 font-display min-h-screen flex flex-col">
+<!-- Top Header -->
+<header class="sticky top-0 z-50 flex items-center justify-between px-6 pt-6 pb-2 bg-background-dark/80 backdrop-blur-md">
+<div class="flex items-center gap-3">
+<div class="size-10 rounded-full bg-primary/20 flex items-center justify-center border border-primary/30 overflow-hidden">
+<img alt="User Profile" class="w-full h-full object-cover" data-alt="Professional portrait of a fit young man" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAndH8nEkgSVcZTBaIxyGMVF05OayHSWyPbKkzqoII4ZwJ180M7xpvJUrywDPfKedq7KLzPLCrNMd02RcZi185XUxVlH3vOd5kWiDT3lX63JXyoPn79d-BiVlUUoLxJHmL3ACD9zSpFzc0MAGfESTFSpfEDwiauF3XOF7QHUrVp5SKDtwPkKuu8mxopAzaXt9WE5F7BRXNeK_NxcSUFd9Pl1wP5bLK1x0s7-ClcNjuUo
+```
+
+### Screen 2 — Fitforgex Workout List
+```html
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#7c3bed",
+                        "background-light": "#f7f6f8",
+                        "background-dark": "#1A1B2C",
+                        "surface": "#272A3C",
+                    },
+                    fontFamily: {
+                        "display": ["Manrope"]
+                    },
+                    borderRadius: {"DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px"},
+                },
+            },
+        }
+    </script>
+<title>Fitforgex Workout List</title>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100 antialiased">
+<div class="relative flex min-h-screen w-full flex-col max-w-[430px] mx-auto bg-background-light dark:bg-background-dark shadow-2xl overflow-hidden">
+<!-- Header -->
+<header class="flex items-center px-6 pt-8 pb-4 justify-between bg-background-light dark:bg-background-dark sticky top-0 z-20">
+<div class="flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+<span class="material-symbols-outlined">account_circle</span>
+</div>
+<h2 class="text-slate-900 dark:text-white text-lg font-extrabold tracking-tight uppercase">Fitforgex</h2>
+<button class="flex size-10 items-center justify-center rounded-full bg-slate-200 dark:bg-primary/10 text-primary">
+<span class="material-symbols-outlined">notifications</span>
+</button>
+</header>
+<!-- Search & Filters -->
+<div class="px-6 py-2 space-y-4">
+<label class="flex flex-col w-full h-12">
+<div class="flex w-full flex-1 items-stretch rounded-xl bg-slate-200 dark:bg-surface overflow-hidden bor
+```
+
+### Screen 3 — Fitforgex Settings Screen
+```html
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Fitforgex Settings Screen</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#7c3bed",
+                        "background-light": "#f7f6f8",
+                        "background-dark": "#1A1B2C",
+                        "surface": "#272A3C",
+                    },
+                    fontFamily: {
+                        "display": ["Manrope", "sans-serif"]
+                    },
+                    borderRadius: {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                },
+            },
+        }
+    </script>
+<style>
+        body {
+            font-family: 'Manrope', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 0px;
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background-light dark:bg-background-dark text-slate-900 dark:text-slate-100 antialiased">
+<!-- Mobile Screen Wrapper -->
+<div class="relative mx-auto min-h-screen max-w-[430px] flex flex-col bg-background-light dark:bg-background-dark overflow-hidden shadow-2xl">
+<!-- Header -->
+<header class="flex items-center justify-between px-6 pt-12 pb-6 sticky top-0 bg-background-light/80 dark:bg-background-dark/80 backdrop-blur-md z-10">
+<button class="flex items-center justify-center size-10 rounded-full hover:bg-slate-200 dark:hover:bg-surface transition-colors">
+<span class="material-symbols-outlined text-slate-900 dark:text-slate-100">arrow_back_ios_new</span>
+</button>
+<h1 class="text-xl font-bold tracking
+```
+
+## PostgreSQL Data Models (Drizzle ORM)
+```sql
+users (id, email, password_hash, timezone, created_at)
+projects (id, user_id, name, color, archived boolean, created_at)
+tasks (id, project_id, user_id, title, description, priority, status, due_at, completed_at)
+time_logs (id, task_id, user_id, duration_sec, started_at, ended_at)
+tags (id, user_id, name, color)
+task_tags (task_id, tag_id)
+```
+
+## Product Requirements
+**Product Requirements Document (PRD) for Fitforgex**
+
+---
+
+### **Problem Statement**
+Fitforgex addresses the need for a comprehensive gym exercise app that not only provides a vast library of exercises but also includes an AI coach to offer personalized workout plans. The app aims to solve the common issues of lack of motivation, time constraints, and the need for tailored workout routines.
+
+### **User Stories**
+1. As a user, I want to quickly access a library of exercises with detailed descriptions and videos so that I can perform them correctly.
+2. As a user, I want an AI coach to recommend workouts based on my fitness goals and progress to keep me motivated and on track.
+3. As a user, I want to track my workout history and visualize my progress to stay motivated and see the impact of my efforts.
+4. As a user, I want to manage my profile settings to update preferences and view subscription details for a personalized experience.
+5. As a user, I want a seamless login/registration process to easily access my account and start using the app.
+
+### **Core Screens**
+1. **Home Screen**: Displays user dashboard with quick start options, recent workouts, and AI coach recommendations.
+2. **Exercise Library Screen**: Lists all exercises with options to filter by category, equipment, or muscle group. Includes detailed descriptions and video demonstrations.
+3. **AI Coach Screen**: Shows personalized workout recommendations and allows users to input feedback to refine future suggestions.
+4. **Progress Tracker Screen**: Visualizes user's workout history, goals, and progress with graphs and statistics.
+
+### **Monetization Strategy**
+Fitforgex will implement a hard paywall with a 7-day free trial to allow users to experience the full app before committing to a subscription. The subscr
+
+## Required Features
+1. Auth: register, login, JWT refresh, logout (store tokens in SecureStore)
+2. Full CRUD for core domain entities via REST API with Drizzle + PostgreSQL
+3. Subscription paywall: gate premium features behind RevenueCat entitlement check
+4. Trial management: show paywall after 7-day trial expires
+5. Real-time UI: optimistic updates, loading skeletons, error states
+6. Offline mode: cache last API response in AsyncStorage, show stale banner
+7. Push notifications: request permission on onboarding, send via Expo Push API
+8. App Store compliance: privacy manifest, NSPhotoLibraryUsageDescription, etc.
+
+## Architecture Rules
+- Multi-file project structure: separate screens/, components/, hooks/, api/, db/ folders
+- Backend: Express routes in server/routes.ts, Drizzle schema in shared/schema.ts
+- Frontend: wouter for routing, TanStack Query for data fetching, Zod for validation
+- All API endpoints require JWT auth middleware except /auth/register and /auth/login
+- Use environment variables for all secrets (DATABASE_URL, JWT_SECRET, REVENUECAT_API_KEY)
+- TypeScript strict mode throughout
