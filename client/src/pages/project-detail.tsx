@@ -586,6 +586,39 @@ export default function ProjectDetail() {
             );
           })()}
 
+          {(project as any).replitLink && (
+            <Card data-testid="card-replit-agent" className="border-[#F26207]/30 bg-[#F26207]/5">
+              <CardContent className="px-4 py-3 space-y-2">
+                <div className="flex items-start gap-2">
+                  <div className="mt-0.5 h-5 w-5 rounded-sm bg-[#F26207] flex items-center justify-center flex-shrink-0">
+                    <span className="text-[10px] font-bold text-white">R</span>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-foreground leading-tight">Build Full App in Replit</p>
+                    <p className="text-[10px] text-muted-foreground mt-0.5">
+                      Full production app with PostgreSQL database, JWT auth, Express API &amp; RevenueCat subscriptions
+                    </p>
+                  </div>
+                </div>
+                <a
+                  href={(project as any).replitLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="link-replit-agent"
+                  className="block"
+                >
+                  <Button
+                    size="sm"
+                    className="gap-1.5 w-full text-xs bg-[#F26207] hover:bg-[#F26207]/90 text-white border-0"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    Open in Replit Agent →
+                  </Button>
+                </a>
+              </CardContent>
+            </Card>
+          )}
+
           {metrics && (
             <Card>
               <CardHeader className="px-4 pt-4 pb-2">

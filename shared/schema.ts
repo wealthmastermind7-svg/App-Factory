@@ -20,6 +20,7 @@ export const projects = pgTable("projects", {
   easBuildId: text("eas_build_id"),
   easSubmissionId: text("eas_submission_id"),
   snackUrl: text("snack_url"),
+  replitLink: text("replit_link"),
   autopilot: boolean("autopilot").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),

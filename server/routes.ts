@@ -4,6 +4,7 @@ import { storage } from "./storage";
 import { z } from "zod";
 import { PHASES, AGENTS } from "@shared/schema";
 import { runAgent, runStitchCodegen } from "./agents/engine";
+import { generateReplitLink, buildReplitPrompt } from "./integrations/replit-link";
 import { getEASBuildStatus } from "./integrations/eas";
 import { syncRevenueCatMetrics } from "./integrations/revenuecat";
 import { submitForASCReview } from "./integrations/asc";
@@ -574,6 +575,38 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       console.error(`[ForceRegenerate] Error:`, msg);
+      return res.status(500).json({ error: msg });
+    }
+  });
+
+  // Generate (or re-generate) a Replit Agent link for an existing project using stored data
+  app.post("/api/admin/generate-replit-link/:id", async (req, res) => {
+    try {
+      const project = await storage.getProjectById(req.params.id);
+      if (!project) return res.status(404).json({ error: `Project not found: ${req.params.id}` });
+
+      // Pull PRD content and any stored Stitch HTML from agent logs
+      const logs = await storage.getLogs(project.id);
+      const prdContent = logs.find(l => l.agent === "NovaPRD")?.output ?? "";
+
+      // Reconstruct Stitch screens from VulcanExpoBuilder log output if available
+      const vulcanLog = logs.find(l => l.agent === "VulcanExpoBuilder" && l.output?.includes("Screen"));
+      const stitchScreens: { screenshotUrl: string; htmlCode: string; title: string }[] = [];
+
+      const replitLink = generateReplitLink(project, "", stitchScreens, prdContent);
+      await storage.updateProject(project.id, { replitLink });
+
+      console.log(`[GenerateReplitLink] Stored Replit Agent link for "${project.name}"`);
+      return res.json({
+        success: true,
+        name: project.name,
+        projectId: project.id,
+        replitLink,
+        promptLength: buildReplitPrompt(project, "", stitchScreens, prdContent).length,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(`[GenerateReplitLink] Error:`, msg);
       return res.status(500).json({ error: msg });
     }
   });
