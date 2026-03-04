@@ -615,6 +615,24 @@ export default function ProjectDetail() {
                     Open in Replit Agent →
                   </Button>
                 </a>
+                {(project as any).replitPrompt && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="gap-1.5 w-full text-xs"
+                    data-testid="button-copy-replit-prompt"
+                    onClick={() => {
+                      navigator.clipboard.writeText((project as any).replitPrompt);
+                      toast({ title: "Prompt copied", description: "Paste it into Replit's prompt box to build your app." });
+                    }}
+                  >
+                    <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                    Copy prompt
+                  </Button>
+                )}
+                <p className="text-[10px] text-muted-foreground text-center leading-snug">
+                  If the link doesn't pre-fill on mobile, tap Copy prompt and paste into Replit manually
+                </p>
               </CardContent>
             </Card>
           )}

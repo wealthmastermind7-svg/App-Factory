@@ -8,7 +8,7 @@ import { uploadASCMetadata, findOrCreateASCApp } from "../integrations/asc";
 import { generateGeminiDesignSpec, generateGeminiAppCode, parseGeminiSpec } from "../integrations/gemini-design";
 import { generateStitchScreens, type StitchScreen } from "../integrations/stitch-design";
 import { generateClaudeAppCode } from "../integrations/claude-code";
-import { generateReplitLink } from "../integrations/replit-link";
+import { generateReplitLink, buildReplitPrompt } from "../integrations/replit-link";
 import { buildVulcanPrompt } from "./vulcan-expo-builder";
 import type { Project } from "@shared/schema";
 import { PHASES } from "@shared/schema";
@@ -305,8 +305,9 @@ ${staticBlueprint}`;
       // Generate Replit Agent link for full production build (with DB, auth, real backend)
       try {
         const prdLog = (await storage.getLogs(project.id)).find(l => l.agent === "NovaPRD")?.output ?? "";
+        const replitPrompt = buildReplitPrompt(project, geminiSpec, stitchScreens, prdLog);
         const replitLink = generateReplitLink(project, geminiSpec, stitchScreens, prdLog);
-        await storage.updateProject(project.id, { replitLink });
+        await storage.updateProject(project.id, { replitLink, replitPrompt });
         console.log(`[Engine] Replit Agent link stored for "${project.name}"`);
       } catch (rlErr) {
         console.warn(`[Engine] Replit link generation failed for "${project.name}": ${rlErr}`);

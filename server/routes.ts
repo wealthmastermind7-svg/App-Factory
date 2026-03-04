@@ -593,8 +593,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const vulcanLog = logs.find(l => l.agent === "VulcanExpoBuilder" && l.output?.includes("Screen"));
       const stitchScreens: { screenshotUrl: string; htmlCode: string; title: string }[] = [];
 
+      const replitPrompt = buildReplitPrompt(project, "", stitchScreens, prdContent);
       const replitLink = generateReplitLink(project, "", stitchScreens, prdContent);
-      await storage.updateProject(project.id, { replitLink });
+      await storage.updateProject(project.id, { replitLink, replitPrompt });
 
       console.log(`[GenerateReplitLink] Stored Replit Agent link for "${project.name}"`);
       return res.json({
@@ -602,7 +603,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         name: project.name,
         projectId: project.id,
         replitLink,
-        promptLength: buildReplitPrompt(project, "", stitchScreens, prdContent).length,
+        promptLength: replitPrompt.length,
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);

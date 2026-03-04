@@ -156,7 +156,11 @@ export function generateReplitLink(
 ): string {
   const prompt = buildReplitPrompt(project, geminiSpec, stitchScreens, prdContent);
   const compressed = LZString.compressToEncodedURIComponent(prompt);
-  const url = `https://replit.com/?stack=Build&prompt=${compressed}&referrer=atlas-factory`;
-  console.log(`[ReplitLink] Generated for "${project.name}": ${prompt.length} chars → ${compressed.length} char URL param`);
+  // Double-encode so any '+' characters in LZ output become '%2B' in the URL.
+  // This survives redirect chains (mobile Safari, auth redirects) where '+' gets
+  // interpreted as a space, causing Replit's decompression to fail silently.
+  const safeCompressed = encodeURIComponent(compressed);
+  const url = `https://replit.com/?stack=Build&prompt=${safeCompressed}&referrer=atlas-factory`;
+  console.log(`[ReplitLink] Generated for "${project.name}": ${prompt.length} chars → ${safeCompressed.length} char URL param`);
   return url;
 }
