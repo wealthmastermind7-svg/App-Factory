@@ -454,7 +454,7 @@ PaywallModal design requirements:
 When locked/premium features are tapped: onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); setShowPaywall(true); }}
 Replace ALL Alert.alert('Feature', 'Available in full version') stubs with this paywall trigger.
 
-Output ONLY clean React Native source code — no markdown fences, no explanations, no TypeScript type annotations. Start immediately with "import { useState, useEffect, useRef }".\`;
+Output ONLY clean React Native source code — no markdown fences, no explanations, no TypeScript type annotations. Start immediately with "import { useState, useEffect, useRef }".`;
 
   // ── USER PROMPT — per-app specifics ───────────────────────────────────────
   const userPrompt = `Generate a complete, premium, fully-functional single-file React Native App.js for Expo Snack.
