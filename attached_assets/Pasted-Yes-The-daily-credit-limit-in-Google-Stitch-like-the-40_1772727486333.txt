@@ -1,0 +1,189 @@
+Yes. The **daily credit limit in Google Stitch** (like the 400 credits you hit) is normal for the **beta free tier**. For building a **consumer production app**, you have several practical options depending on how you want to use Stitch.
+
+I will outline the **realistic architectures used by developers right now**.
+
+---
+
+# 1. Best Option: Use Stitch only for **design generation**
+
+This is what most teams do.
+
+**Workflow**
+
+1. Stitch → generate **UI mockups**
+2. Export the **component structure**
+3. Your agents (Kimi / Claude / GPT) convert it into **React Native code**
+4. App runs without Stitch at runtime
+
+So Stitch is used only during **development**, not by users.
+
+**Architecture**
+
+```
+User Idea
+   ↓
+Stitch (UI design generation)
+   ↓
+Atlas Orchestrator
+   ↓
+Code Generator (Kimi / Claude)
+   ↓
+React Native App
+```
+
+Advantages:
+
+• avoids daily credit issues
+• Stitch used only a few times per app
+• zero runtime cost
+
+This is actually the **best architecture for your Autonomous App Factory**.
+
+---
+
+# 2. Paid Google Cloud Stitch API
+
+If you want **users to generate designs inside your app**, then you must run Stitch via **Google Cloud project billing**.
+
+Requirements:
+
+• create Google Cloud project
+• enable Stitch API
+• attach billing account
+• set environment variable:
+
+```
+GOOGLE_CLOUD_PROJECT=your-project-id
+```
+
+This removes the **beta UI credit limits** and uses **pay-per-request**.
+
+However:
+
+Stitch is **not yet designed for heavy consumer traffic**.
+
+---
+
+# 3. Better Consumer Architecture (Recommended)
+
+Instead of letting users call Stitch directly:
+
+Create a **design template engine**.
+
+Example:
+
+User selects:
+
+```
+Fitness App
+Finance Tracker
+Habit Builder
+AI Tool
+```
+
+Your system then:
+
+1. Pulls a **prebuilt premium UI template**
+2. Injects content
+3. Generates app code
+
+Stitch is only used internally to create **new templates**.
+
+This is how:
+
+• Lovable
+• V0
+• Replit
+• Builder AI
+
+actually scale.
+
+---
+
+# 4. Hybrid System (Most Powerful)
+
+Your **Atlas App Factory** should work like this:
+
+```
+User prompt
+   ↓
+Idea Parser Agent
+   ↓
+Template Library
+   ↓
+IF template exists
+   → build instantly
+ELSE
+   → Stitch generates UI
+   → saved to template library
+```
+
+Result:
+
+• Stitch rarely used
+• no credit issues
+• system becomes smarter over time
+
+---
+
+# 5. Cheaper Alternative to Stitch
+
+If you need **unlimited generation**, use models instead:
+
+UI generation models:
+
+• Moonshot **Kimi K2.5**
+• **Claude**
+• **GPT-4o**
+• **DeepSeek coder**
+
+Prompt example:
+
+```
+Generate a premium mobile UI layout.
+
+Requirements:
+- oversized typography
+- dark glassmorphism theme
+- neon accent
+- modern iOS spacing
+- component based
+- React Native compatible
+```
+
+Then convert to code.
+
+This removes Stitch dependency completely.
+
+---
+
+# 6. What I recommend **for your App Factory**
+
+Based on everything you are building (Atlas + Expo builder + agents):
+
+Use Stitch only for:
+
+• **initial premium UI generation**
+• **rare redesign tasks**
+
+Then store results as:
+
+```
+UI Template Library
+```
+
+Your agents then assemble apps from templates.
+
+This gives you:
+
+• unlimited scaling
+• no credit limits
+• faster builds
+
+---
+
+# If you want, I can also show you
+
+**How to build a "Stitch Replacement Engine" inside your App Factory** that generates **premium mobile UIs automatically without using Stitch credits.**
+
+It is the **same approach used by Replit AI and Lovable.dev**, and it will fit perfectly with your **Kimi Claw + Atlas agents system**.
