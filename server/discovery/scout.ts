@@ -10,18 +10,25 @@ Search these sources using your web search tool:
 - Reddit communities: r/AppIdeas, r/startups, r/entrepreneur, r/SideProject — look for posts where people say "I wish there was an app for this" or describe a pain point with no good mobile solution
 - App Store: search trending apps in Productivity, Health, Finance, Utilities — identify gaps and underserved niches
 - Product Hunt: look at recent mobile app launches and find areas with little competition
+- Starter Story (Pat Wall): Search YouTube channel https://www.youtube.com/@starterstory/videos and starterstory.com for recent app success stories. For each story, read the written article on starterstory.com (they have full written versions of every episode). Extract: what the app does, how much revenue it makes, what gap it fills, and what made it succeed. Use this to identify PROVEN app categories and execution patterns — not to copy the app, but to build a better or adjacent version in the same category.
+
+When researching Starter Story:
+1. Search for "site:starterstory.com app" or "starterstory.com mobile app" to find written articles
+2. Look for revenue figures, user counts, and niche descriptions
+3. Identify the underlying need each successful app solves — that need is the idea seed
 
 After completing your research, output ONLY a valid JSON array with no markdown fences, no preamble, no explanation. The array must contain 5-10 objects, each with exactly these fields:
 {
   "title": "Short app name (3-5 words)",
   "description": "What the app does and who it's for (2-3 sentences)",
   "category": "productivity|health|finance|education|entertainment|social|utilities",
-  "source": "reddit/r/AppIdeas|appstore-trending|producthunt|reddit/r/startups|reddit/r/entrepreneur",
+  "source": "reddit/r/AppIdeas|appstore-trending|producthunt|reddit/r/startups|starterstory|starterstory-youtube",
   "score": 8.2,
-  "rawContext": "The exact post title, subreddit thread, or App Store data point that inspired this idea"
+  "rawContext": "The exact post title, subreddit thread, App Store data point, or Starter Story episode title/revenue figure that inspired this idea"
 }
 
-Score each idea 0-10 on: unmet demand, monetization potential, React Native/Expo feasibility, App Store competition gap. Only include ideas scoring >= 6.0.`;
+Score each idea 0-10 on: unmet demand, monetization potential, React Native/Expo feasibility, App Store competition gap. Only include ideas scoring >= 6.0.
+Starter Story ideas get a +0.5 score bonus because they represent proven demand with real revenue validation.`;
 
 interface ToolCall {
   id?: string;
@@ -95,7 +102,14 @@ async function callKimiScout(): Promise<string> {
     { role: "system", content: SYSTEM_PROMPT },
     {
       role: "user",
-      content: `Today is ${today}. Use your web search tool to search Reddit, App Store trending, and Product Hunt right now for underserved mobile app opportunities. After searching, output ONLY the JSON array of 5-10 app ideas with no markdown.`,
+      content: `Today is ${today}. Use your web search tool to search the following sources for underserved mobile app opportunities:
+
+1. Reddit (r/AppIdeas, r/startups, r/SideProject) — find pain points with no good mobile solution
+2. App Store trending — find underserved niches in Productivity, Health, Finance, Utilities
+3. Product Hunt — find recent mobile launches with little competition
+4. Starter Story — search starterstory.com and the YouTube channel https://www.youtube.com/@starterstory/videos for proven app success stories. Use queries like: "starterstory.com mobile app revenue" or "site:starterstory.com app". Read the actual articles to extract revenue figures and the underlying need being solved. Build ideas ADJACENT to or IMPROVING ON those proven categories.
+
+Make sure you include at least 2-3 ideas inspired by Starter Story success stories. After all searches, output ONLY the JSON array of 5-10 app ideas with no markdown fences.`,
     },
   ];
 

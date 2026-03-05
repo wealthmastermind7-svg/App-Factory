@@ -50,12 +50,14 @@ function scoreColor(score: number): string {
   return "bg-muted text-muted-foreground";
 }
 
-function sourceLabel(source?: string | null): string {
-  if (!source) return null as unknown as string;
-  if (source.includes("reddit")) return "reddit";
-  if (source.includes("producthunt")) return "producthunt";
-  if (source.includes("appstore")) return "appstore";
-  return source.split("/")[0] ?? source;
+function sourceLabel(source?: string | null): { label: string; style: string } | null {
+  if (!source) return null;
+  if (source.includes("starterstory-youtube")) return { label: "▶ Starter Story", style: "bg-red-500/10 text-red-500 border-red-500/20" };
+  if (source.includes("starterstory")) return { label: "▶ Starter Story", style: "bg-red-500/10 text-red-500 border-red-500/20" };
+  if (source.includes("reddit")) return { label: "reddit", style: "bg-orange-500/10 text-orange-500 border-orange-500/20" };
+  if (source.includes("producthunt")) return { label: "producthunt", style: "bg-amber-500/10 text-amber-600 border-amber-500/20" };
+  if (source.includes("appstore")) return { label: "app store", style: "bg-blue-500/10 text-blue-500 border-blue-500/20" };
+  return { label: source.split("/")[0] ?? source, style: "bg-muted text-muted-foreground" };
 }
 
 function IdeaCard({ idea, onPromote, isPromoting }: {
@@ -101,8 +103,8 @@ function IdeaCard({ idea, onPromote, isPromoting }: {
                 </Badge>
               )}
               {src && (
-                <Badge variant="outline" className="border-0 bg-muted text-muted-foreground text-xs">
-                  {src}
+                <Badge variant="outline" className={`border text-xs ${src.style}`}>
+                  {src.label}
                 </Badge>
               )}
             </div>
