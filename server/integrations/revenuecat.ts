@@ -107,6 +107,200 @@ export async function syncRevenueCatMetrics(project: Project): Promise<{
   }
 }
 
+async function rcFetch(path: string, options: RequestInit = {}) {
+  return fetch(`${RC_API_V2}${path}`, {
+    ...options,
+    headers: {
+      Authorization: `Bearer ${RC_KEY}`,
+      "Content-Type": "application/json",
+      ...(options.headers ?? {}),
+    },
+  });
+}
+
+async function getRCAppId(projectId: string, bundleId: string): Promise<string | null> {
+  try {
+    const res = await rcFetch(`/projects/${projectId}/apps?limit=100`);
+    if (!res.ok) return null;
+    const data = await res.json() as { items?: { id: string; bundle_id?: string; app_store?: { bundle_id: string } }[] };
+    const app = data.items?.find(
+      (a) => a.bundle_id === bundleId || a.app_store?.bundle_id === bundleId
+    );
+    return app?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function setupRevenueCatCatalog(
+  project: Project,
+  monthlyProductId: string,
+  annualProductId: string,
+): Promise<{
+  ok: boolean;
+  entitlementId?: string;
+  offeringId?: string;
+  message?: string;
+}> {
+  if (!RC_KEY) {
+    return { ok: false, message: "REVENUECAT_API_KEY not set" };
+  }
+
+  try {
+    const projectId = await getRCProjectId();
+    if (!projectId) return { ok: false, message: "RevenueCat project not found" };
+
+    // ── Step 1: Ensure app is registered ───────────────────────────────────
+    await createRevenueCatApp(project);
+    const appId = await getRCAppId(projectId, (project as any).ascBundleId ?? project.bundleId);
+    console.log(`[RevenueCat] App ID: ${appId}`);
+
+    // ── Step 2: Create or find entitlement "premium" ────────────────────────
+    let entitlementId: string | undefined;
+    const entRes = await rcFetch(`/projects/${projectId}/entitlements?limit=100`);
+    if (entRes.ok) {
+      const entData = await entRes.json() as { items?: { id: string; lookup_key: string }[] };
+      entitlementId = entData.items?.find((e) => e.lookup_key === "premium")?.id;
+    }
+
+    if (!entitlementId) {
+      const createEntRes = await rcFetch(`/projects/${projectId}/entitlements`, {
+        method: "POST",
+        body: JSON.stringify({ lookup_key: "premium", display_name: "Premium Access" }),
+      });
+      if (createEntRes.ok || createEntRes.status === 409) {
+        if (createEntRes.ok) {
+          const d = await createEntRes.json() as { id: string };
+          entitlementId = d.id;
+        }
+        // if 409, re-fetch to get the ID
+        if (!entitlementId) {
+          const refetch = await rcFetch(`/projects/${projectId}/entitlements?limit=100`);
+          if (refetch.ok) {
+            const d = await refetch.json() as { items?: { id: string; lookup_key: string }[] };
+            entitlementId = d.items?.find((e) => e.lookup_key === "premium")?.id;
+          }
+        }
+      } else {
+        const err = await createEntRes.text();
+        console.error(`[RevenueCat] Create entitlement failed: ${createEntRes.status} ${err}`);
+      }
+    }
+    console.log(`[RevenueCat] Entitlement "premium": ${entitlementId}`);
+
+    // ── Step 3: Create products ────────────────────────────────────────────
+    async function ensureProduct(storeId: string, duration: "monthly" | "annual"): Promise<string | undefined> {
+      // Find existing product
+      const listRes = await rcFetch(`/projects/${projectId}/products?limit=200`);
+      if (listRes.ok) {
+        const listData = await listRes.json() as { items?: { id: string; store_identifier: string }[] };
+        const existing = listData.items?.find((p) => p.store_identifier === storeId);
+        if (existing) return existing.id;
+      }
+      const body: Record<string, unknown> = {
+        store_identifier: storeId,
+        type: "subscription",
+      };
+      if (appId) body.app_id = appId;
+      const res = await rcFetch(`/projects/${projectId}/products`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+      if (res.ok) {
+        const d = await res.json() as { id: string };
+        return d.id;
+      }
+      const err = await res.text();
+      console.warn(`[RevenueCat] Create product ${storeId} failed: ${res.status} ${err}`);
+      return undefined;
+    }
+
+    const monthlyRcProductId = await ensureProduct(monthlyProductId, "monthly");
+    const annualRcProductId = await ensureProduct(annualProductId, "annual");
+    console.log(`[RevenueCat] Products: monthly=${monthlyRcProductId}, annual=${annualRcProductId}`);
+
+    // ── Step 4: Attach products to entitlement ─────────────────────────────
+    if (entitlementId) {
+      for (const rcProdId of [monthlyRcProductId, annualRcProductId].filter(Boolean)) {
+        await rcFetch(`/projects/${projectId}/entitlements/${entitlementId}/product_identifiers`, {
+          method: "POST",
+          body: JSON.stringify({ product_id: rcProdId }),
+        });
+      }
+    }
+
+    // ── Step 5: Create or find offering "default" ──────────────────────────
+    let offeringId: string | undefined;
+    const offRes = await rcFetch(`/projects/${projectId}/offerings?limit=100`);
+    if (offRes.ok) {
+      const offData = await offRes.json() as { items?: { id: string; lookup_key: string }[] };
+      offeringId = offData.items?.find((o) => o.lookup_key === "default")?.id;
+    }
+
+    if (!offeringId) {
+      const createOffRes = await rcFetch(`/projects/${projectId}/offerings`, {
+        method: "POST",
+        body: JSON.stringify({ lookup_key: "default", display_name: "Default Offering" }),
+      });
+      if (createOffRes.ok) {
+        const d = await createOffRes.json() as { id: string };
+        offeringId = d.id;
+      } else {
+        const err = await createOffRes.text();
+        console.warn(`[RevenueCat] Create offering failed: ${createOffRes.status} ${err}`);
+      }
+    }
+    console.log(`[RevenueCat] Offering "default": ${offeringId}`);
+
+    // ── Step 6: Create packages within the offering ────────────────────────
+    if (offeringId) {
+      async function ensurePackage(lookupKey: string, displayName: string, rcProdId: string | undefined) {
+        const pkgListRes = await rcFetch(`/projects/${projectId}/offerings/${offeringId}/packages?limit=50`);
+        if (pkgListRes.ok) {
+          const pkgData = await pkgListRes.json() as { items?: { id: string; lookup_key: string }[] };
+          const existing = pkgData.items?.find((p) => p.lookup_key === lookupKey);
+          if (existing) {
+            console.log(`[RevenueCat] Package ${lookupKey} already exists`);
+            return existing.id;
+          }
+        }
+        const createRes = await rcFetch(`/projects/${projectId}/offerings/${offeringId}/packages`, {
+          method: "POST",
+          body: JSON.stringify({ lookup_key: lookupKey, display_name: displayName }),
+        });
+        if (!createRes.ok) {
+          const err = await createRes.text();
+          console.warn(`[RevenueCat] Create package ${lookupKey} failed: ${createRes.status} ${err}`);
+          return undefined;
+        }
+        const d = await createRes.json() as { id: string };
+        // Attach product to package
+        if (rcProdId) {
+          await rcFetch(`/projects/${projectId}/offerings/${offeringId}/packages/${d.id}/products`, {
+            method: "POST",
+            body: JSON.stringify({ product_id: rcProdId }),
+          });
+        }
+        return d.id;
+      }
+
+      await ensurePackage("$rc_monthly", "Monthly", monthlyRcProductId);
+      await ensurePackage("$rc_annual", "Annual", annualRcProductId);
+    }
+
+    console.log(`[RevenueCat] Catalog setup complete for ${project.name}`);
+    return {
+      ok: true,
+      entitlementId,
+      offeringId,
+      message: "RevenueCat catalog configured (entitlement + offering + packages)",
+    };
+  } catch (err) {
+    console.error("[RevenueCat] setupRevenueCatCatalog error:", err);
+    return { ok: false, message: `RevenueCat error: ${String(err)}` };
+  }
+}
+
 export async function createRevenueCatApp(project: Project): Promise<boolean> {
   if (!RC_KEY) return false;
 

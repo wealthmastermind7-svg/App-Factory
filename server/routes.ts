@@ -8,8 +8,8 @@ import { generateReplitLink, buildReplitPrompt } from "./integrations/replit-lin
 import { generateStitchScreens } from "./integrations/stitch-design";
 import { generateGeminiDesignSpec, parseGeminiSpec } from "./integrations/gemini-design";
 import { getEASBuildStatus } from "./integrations/eas";
-import { syncRevenueCatMetrics } from "./integrations/revenuecat";
-import { submitForASCReview } from "./integrations/asc";
+import { syncRevenueCatMetrics, setupRevenueCatCatalog } from "./integrations/revenuecat";
+import { submitForASCReview, setupASCMonetization } from "./integrations/asc";
 import { getSchedulerStatus, setMaxPerDay, setMaxParallel } from "./scheduler";
 
 function slugify(name: string): string {
@@ -248,6 +248,84 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       );
     } catch {
       res.status(500).json({ error: "Failed to trigger MercuryASO" });
+    }
+  });
+
+  // Setup monetization: ASC subscriptions + RevenueCat product catalog
+  app.post("/api/projects/:id/setup-monetization", async (req, res) => {
+    try {
+      const project = await storage.getProjectById(req.params.id);
+      if (!project) return res.status(404).json({ error: "Not found" });
+
+      const { ascBundleId } = req.body ?? {};
+      if (ascBundleId && typeof ascBundleId === "string") {
+        await storage.updateProject(project.id, { ascBundleId } as any);
+      }
+      const fresh = (await storage.getProjectById(project.id))!;
+
+      await storage.createLog({
+        projectId: project.id,
+        agent: "MercuryASO",
+        phase: "aso",
+        message: "Starting monetization setup — App Store Connect subscriptions + RevenueCat catalog",
+        level: "info",
+        output: null,
+      });
+
+      // ── Step 1: App Store Connect subscriptions ──────────────────────────
+      const ascResult = await setupASCMonetization(fresh, ascBundleId);
+
+      await storage.createLog({
+        projectId: project.id,
+        agent: "MercuryASO",
+        phase: "aso",
+        message: ascResult.ok
+          ? `ASC subscriptions created: ${ascResult.monthlyProductId} + ${ascResult.annualProductId}`
+          : `ASC monetization note: ${ascResult.message}`,
+        level: ascResult.ok ? "success" : "warn",
+        output: ascResult.ok ? JSON.stringify({
+          subscriptionGroupId: ascResult.subscriptionGroupId,
+          monthlyProductId: ascResult.monthlyProductId,
+          annualProductId: ascResult.annualProductId,
+        }) : null,
+      });
+
+      const monthlyId = ascResult.monthlyProductId ?? `${(ascBundleId || fresh.bundleId)}.premium.monthly`;
+      const annualId = ascResult.annualProductId ?? `${(ascBundleId || fresh.bundleId)}.premium.annual`;
+
+      // ── Step 2: RevenueCat product catalog ──────────────────────────────
+      const rcResult = await setupRevenueCatCatalog(fresh, monthlyId, annualId);
+
+      await storage.createLog({
+        projectId: project.id,
+        agent: "MercuryASO",
+        phase: "aso",
+        message: rcResult.ok
+          ? `RevenueCat catalog ready: entitlement=${rcResult.entitlementId}, offering=${rcResult.offeringId}`
+          : `RevenueCat note: ${rcResult.message}`,
+        level: rcResult.ok ? "success" : "warn",
+        output: rcResult.ok ? JSON.stringify({ entitlementId: rcResult.entitlementId, offeringId: rcResult.offeringId }) : null,
+      });
+
+      res.json({
+        ok: ascResult.ok || rcResult.ok,
+        asc: {
+          ok: ascResult.ok,
+          subscriptionGroupId: ascResult.subscriptionGroupId,
+          monthlyProductId: monthlyId,
+          annualProductId: annualId,
+          message: ascResult.message,
+        },
+        revenuecat: {
+          ok: rcResult.ok,
+          entitlementId: rcResult.entitlementId,
+          offeringId: rcResult.offeringId,
+          message: rcResult.message,
+        },
+      });
+    } catch (err) {
+      console.error("[Routes] setup-monetization failed:", err);
+      res.status(500).json({ error: "Monetization setup failed" });
     }
   });
 

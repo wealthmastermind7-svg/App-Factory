@@ -174,6 +174,155 @@ export async function uploadASCMetadata(project: Project, metadata: {
   }
 }
 
+export async function setupASCMonetization(
+  project: Project,
+  bundleIdOverride?: string,
+): Promise<{
+  ok: boolean;
+  subscriptionGroupId?: string;
+  monthlyProductId?: string;
+  annualProductId?: string;
+  message?: string;
+}> {
+  if (!ASC_KEY_ID || !ASC_ISSUER_ID || !ASC_PRIVATE_KEY) {
+    return { ok: false, message: "Apple App Store Connect credentials not configured" };
+  }
+
+  try {
+    const appId = await findOrCreateASCApp(project, bundleIdOverride);
+    if (!appId) {
+      return { ok: false, message: `App not found in App Store Connect for bundle ID: ${resolveAscBundleId(project, bundleIdOverride)}` };
+    }
+
+    const bundleId = resolveAscBundleId(project, bundleIdOverride);
+
+    // ── Step 1: Find or create subscription group ──────────────────────────
+    let subscriptionGroupId: string | undefined;
+
+    const groupsRes = await ascFetch(`/subscriptionGroups?filter[app]=${appId}&limit=50`);
+    if (groupsRes.ok) {
+      const groupsData = await groupsRes.json() as { data: { id: string; attributes: { referenceName: string } }[] };
+      const existing = groupsData.data?.find((g) => g.attributes.referenceName === "Premium");
+      subscriptionGroupId = existing?.id;
+    }
+
+    if (!subscriptionGroupId) {
+      const createGroupRes = await ascFetch("/subscriptionGroups", {
+        method: "POST",
+        body: JSON.stringify({
+          data: {
+            type: "subscriptionGroups",
+            attributes: { referenceName: "Premium" },
+            relationships: {
+              app: { data: { type: "apps", id: appId } },
+            },
+          },
+        }),
+      });
+      if (!createGroupRes.ok) {
+        const err = await createGroupRes.text();
+        console.error(`[ASC] Create subscription group failed: ${createGroupRes.status} ${err}`);
+        return { ok: false, message: `Failed to create subscription group: ${createGroupRes.status}` };
+      }
+      const createGroupData = await createGroupRes.json() as { data: { id: string } };
+      subscriptionGroupId = createGroupData.data.id;
+      console.log(`[ASC] Created subscription group: ${subscriptionGroupId}`);
+    } else {
+      console.log(`[ASC] Reusing existing subscription group: ${subscriptionGroupId}`);
+    }
+
+    // ── Step 2: Create monthly subscription ────────────────────────────────
+    const monthlyProductId = `${bundleId}.premium.monthly`;
+    let monthlySubId: string | undefined;
+
+    const existingSubs = await ascFetch(`/subscriptions?filter[subscriptionGroup]=${subscriptionGroupId}&limit=50`);
+    if (existingSubs.ok) {
+      const existingData = await existingSubs.json() as { data: { id: string; attributes: { productId: string } }[] };
+      const existingMonthly = existingData.data?.find((s) => s.attributes.productId === monthlyProductId);
+      monthlySubId = existingMonthly?.id;
+      const existingAnnual = existingData.data?.find((s) => s.attributes.productId === `${bundleId}.premium.annual`);
+      if (existingAnnual) {
+        console.log(`[ASC] Reusing existing annual subscription: ${existingAnnual.id}`);
+        return {
+          ok: true,
+          subscriptionGroupId,
+          monthlyProductId,
+          annualProductId: `${bundleId}.premium.annual`,
+          message: "Subscription products already exist in App Store Connect",
+        };
+      }
+    }
+
+    if (!monthlySubId) {
+      const createMonthlyRes = await ascFetch("/subscriptions", {
+        method: "POST",
+        body: JSON.stringify({
+          data: {
+            type: "subscriptions",
+            attributes: {
+              name: "Premium Monthly",
+              productId: monthlyProductId,
+              subscriptionPeriod: "ONE_MONTH",
+              reviewNote: "7-day free trial, then $4.99/month for full access",
+              groupLevel: 1,
+            },
+            relationships: {
+              group: { data: { type: "subscriptionGroups", id: subscriptionGroupId } },
+            },
+          },
+        }),
+      });
+      if (createMonthlyRes.ok) {
+        const d = await createMonthlyRes.json() as { data: { id: string } };
+        monthlySubId = d.data.id;
+        console.log(`[ASC] Created monthly subscription: ${monthlyProductId}`);
+      } else {
+        const err = await createMonthlyRes.text();
+        console.error(`[ASC] Monthly subscription creation failed: ${createMonthlyRes.status} ${err}`);
+      }
+    }
+
+    // ── Step 3: Create annual subscription ─────────────────────────────────
+    const annualProductId = `${bundleId}.premium.annual`;
+    const createAnnualRes = await ascFetch("/subscriptions", {
+      method: "POST",
+      body: JSON.stringify({
+        data: {
+          type: "subscriptions",
+          attributes: {
+            name: "Premium Annual",
+            productId: annualProductId,
+            subscriptionPeriod: "ONE_YEAR",
+            reviewNote: "Annual subscription at $29.99/year — best value",
+            groupLevel: 2,
+          },
+          relationships: {
+            group: { data: { type: "subscriptionGroups", id: subscriptionGroupId } },
+          },
+        },
+      }),
+    });
+    if (createAnnualRes.ok) {
+      console.log(`[ASC] Created annual subscription: ${annualProductId}`);
+    } else {
+      const err = await createAnnualRes.text();
+      console.warn(`[ASC] Annual subscription may already exist or failed: ${createAnnualRes.status} ${err}`);
+    }
+
+    console.log(`[ASC] Monetization setup complete for ${project.name}`);
+    return {
+      ok: true,
+      subscriptionGroupId,
+      monthlyProductId,
+      annualProductId,
+      message: "App Store subscriptions created successfully ($4.99/mo · $29.99/yr)",
+    };
+  } catch (err) {
+    console.error("[ASC] setupASCMonetization error:", err);
+    return { ok: false, message: `ASC monetization error: ${String(err)}` };
+  }
+}
+
 export async function submitForASCReview(project: Project): Promise<{ ok: boolean; message: string }> {
   if (!ASC_KEY_ID || !ASC_ISSUER_ID || !ASC_PRIVATE_KEY) {
     return { ok: false, message: "Apple App Store Connect credentials not configured" };

@@ -258,6 +258,33 @@ export default function ProjectDetail() {
     },
   });
 
+  const setupMonetizationMutation = useMutation({
+    mutationFn: () =>
+      apiRequest("POST", `/api/projects/${project?.id}/setup-monetization`, { ascBundleId: ascBundleIdInput }).then(
+        (r) => r.json() as Promise<{
+          ok: boolean;
+          asc: { ok: boolean; monthlyProductId: string; annualProductId: string; message?: string };
+          revenuecat: { ok: boolean; entitlementId?: string; offeringId?: string; message?: string };
+        }>
+      ),
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/logs", project?.id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/logs"] });
+      const parts: string[] = [];
+      if (data.asc?.ok) parts.push("ASC subscriptions created");
+      else if (data.asc?.message) parts.push(`ASC: ${data.asc.message}`);
+      if (data.revenuecat?.ok) parts.push("RevenueCat catalog configured");
+      else if (data.revenuecat?.message) parts.push(`RC: ${data.revenuecat.message}`);
+      toast({
+        title: data.ok ? "Monetization setup complete" : "Monetization note",
+        description: parts.join(" · ") || "Done",
+      });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Monetization setup failed.", variant: "destructive" });
+    },
+  });
+
   const autopilotMutation = useMutation({
     mutationFn: (autopilot: boolean) => apiRequest("PATCH", `/api/projects/${project?.id}`, { autopilot }),
     onSuccess: () => {
@@ -725,6 +752,29 @@ export default function ProjectDetail() {
                   <>Activate MercuryASO →</>
                 )}
               </Button>
+
+              <div className="pt-3 border-t border-border/50 space-y-2">
+                <div className="flex items-center gap-1.5">
+                  <DollarSign className="h-3.5 w-3.5 text-indigo-400" />
+                  <span className="text-xs font-semibold text-foreground">Monetization Setup</span>
+                </div>
+                <p className="text-[10px] text-muted-foreground leading-relaxed">
+                  Create App Store subscriptions ($4.99/mo · $29.99/yr) and configure the RevenueCat product catalog — entitlement, offering, and packages — in one click.
+                </p>
+                <Button
+                  size="sm"
+                  data-testid="button-setup-monetization"
+                  className="gap-1.5 w-full text-xs bg-indigo-600 hover:bg-indigo-700 text-white border-0"
+                  onClick={() => setupMonetizationMutation.mutate()}
+                  disabled={setupMonetizationMutation.isPending || !ascBundleIdInput}
+                >
+                  {setupMonetizationMutation.isPending ? (
+                    <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Setting up monetization…</>
+                  ) : (
+                    <>Setup Monetization →</>
+                  )}
+                </Button>
+              </div>
             </CardContent>
           </Card>
 
