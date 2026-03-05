@@ -297,15 +297,23 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       // ── Step 2: RevenueCat product catalog ──────────────────────────────
       const rcResult = await setupRevenueCatCatalog(fresh, monthlyId, annualId);
 
+      if (rcResult.ok && rcResult.offeringKey) {
+        await storage.updateProject(project.id, { rcOfferingKey: rcResult.offeringKey } as any);
+      }
+
       await storage.createLog({
         projectId: project.id,
         agent: "MercuryASO",
         phase: "aso",
         message: rcResult.ok
-          ? `RevenueCat catalog ready: entitlement=${rcResult.entitlementId}, offering=${rcResult.offeringId}`
+          ? `RevenueCat catalog ready: offering=${rcResult.offeringKey}, entitlement=${rcResult.entitlementId}`
           : `RevenueCat note: ${rcResult.message}`,
         level: rcResult.ok ? "success" : "warn",
-        output: rcResult.ok ? JSON.stringify({ entitlementId: rcResult.entitlementId, offeringId: rcResult.offeringId }) : null,
+        output: rcResult.ok ? JSON.stringify({
+          entitlementId: rcResult.entitlementId,
+          offeringId: rcResult.offeringId,
+          offeringKey: rcResult.offeringKey,
+        }) : null,
       });
 
       res.json({
@@ -321,6 +329,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
           ok: rcResult.ok,
           entitlementId: rcResult.entitlementId,
           offeringId: rcResult.offeringId,
+          offeringKey: rcResult.offeringKey,
           message: rcResult.message,
         },
       });

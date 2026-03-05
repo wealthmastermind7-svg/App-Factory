@@ -264,16 +264,18 @@ export default function ProjectDetail() {
         (r) => r.json() as Promise<{
           ok: boolean;
           asc: { ok: boolean; monthlyProductId: string; annualProductId: string; message?: string };
-          revenuecat: { ok: boolean; entitlementId?: string; offeringId?: string; message?: string };
+          revenuecat: { ok: boolean; entitlementId?: string; offeringId?: string; offeringKey?: string; message?: string };
         }>
       ),
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["/api/logs", project?.id] });
       queryClient.invalidateQueries({ queryKey: ["/api/logs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", slug] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
       const parts: string[] = [];
       if (data.asc?.ok) parts.push("ASC subscriptions created");
       else if (data.asc?.message) parts.push(`ASC: ${data.asc.message}`);
-      if (data.revenuecat?.ok) parts.push("RevenueCat catalog configured");
+      if (data.revenuecat?.ok) parts.push(`RC offering: ${data.revenuecat.offeringKey}`);
       else if (data.revenuecat?.message) parts.push(`RC: ${data.revenuecat.message}`);
       toast({
         title: data.ok ? "Monetization setup complete" : "Monetization note",
@@ -783,8 +785,21 @@ export default function ProjectDetail() {
                   <span className="text-xs font-semibold text-foreground">Monetization Setup</span>
                 </div>
                 <p className="text-[10px] text-muted-foreground leading-relaxed">
-                  Create App Store subscriptions ($4.99/mo · $29.99/yr) and configure the RevenueCat product catalog — entitlement, offering, and packages — in one click.
+                  Create App Store subscriptions ($4.99/mo · $29.99/yr) and configure the RevenueCat product catalog — entitlement, per-app offering, and packages — in one click.
                 </p>
+                {(project as any).rcOfferingKey && (
+                  <div className="flex items-center gap-1.5 mt-1">
+                    <span className="text-[10px] text-muted-foreground">RC Offering Key:</span>
+                    <code
+                      data-testid="text-rc-offering-key"
+                      className="text-[10px] font-mono bg-muted/60 text-green-400 px-1.5 py-0.5 rounded cursor-pointer select-all"
+                      onClick={() => navigator.clipboard.writeText((project as any).rcOfferingKey)}
+                      title="Click to copy"
+                    >
+                      {(project as any).rcOfferingKey}
+                    </code>
+                  </div>
+                )}
                 <Button
                   size="sm"
                   data-testid="button-setup-monetization"

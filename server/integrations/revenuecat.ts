@@ -140,6 +140,7 @@ export async function setupRevenueCatCatalog(
   ok: boolean;
   entitlementId?: string;
   offeringId?: string;
+  offeringKey?: string;
   message?: string;
 }> {
   if (!RC_KEY) {
@@ -229,28 +230,48 @@ export async function setupRevenueCatCatalog(
       }
     }
 
-    // ── Step 5: Create or find offering "default" ──────────────────────────
+    // ── Step 5: Create or find per-app offering (slug-based) ─────────────
+    // Each app gets its own offering so paywalls can be independently configured
+    // in the RevenueCat dashboard without affecting other apps.
+    const offeringKey = project.slug.toLowerCase().replace(/[^a-z0-9]/g, "_");
     let offeringId: string | undefined;
-    const offRes = await rcFetch(`/projects/${projectId}/offerings?limit=100`);
+
+    const offRes = await rcFetch(`/projects/${projectId}/offerings?limit=200`);
     if (offRes.ok) {
       const offData = await offRes.json() as { items?: { id: string; lookup_key: string }[] };
-      offeringId = offData.items?.find((o) => o.lookup_key === "default")?.id;
+      const allOfferings = offData.items ?? [];
+      offeringId = allOfferings.find((o) => o.lookup_key === offeringKey)?.id;
+
+      // Also ensure a project-level "default" offering exists as a fallback
+      if (!allOfferings.find((o) => o.lookup_key === "default")) {
+        await rcFetch(`/projects/${projectId}/offerings`, {
+          method: "POST",
+          body: JSON.stringify({ lookup_key: "default", display_name: "Default Offering" }),
+        });
+      }
     }
 
     if (!offeringId) {
       const createOffRes = await rcFetch(`/projects/${projectId}/offerings`, {
         method: "POST",
-        body: JSON.stringify({ lookup_key: "default", display_name: "Default Offering" }),
+        body: JSON.stringify({ lookup_key: offeringKey, display_name: project.name }),
       });
       if (createOffRes.ok) {
         const d = await createOffRes.json() as { id: string };
         offeringId = d.id;
+      } else if (createOffRes.status === 409) {
+        // Already exists — re-fetch
+        const refetch = await rcFetch(`/projects/${projectId}/offerings?limit=200`);
+        if (refetch.ok) {
+          const d = await refetch.json() as { items?: { id: string; lookup_key: string }[] };
+          offeringId = d.items?.find((o) => o.lookup_key === offeringKey)?.id;
+        }
       } else {
         const err = await createOffRes.text();
-        console.warn(`[RevenueCat] Create offering failed: ${createOffRes.status} ${err}`);
+        console.warn(`[RevenueCat] Create per-app offering failed: ${createOffRes.status} ${err}`);
       }
     }
-    console.log(`[RevenueCat] Offering "default": ${offeringId}`);
+    console.log(`[RevenueCat] Per-app offering "${offeringKey}": ${offeringId}`);
 
     // ── Step 6: Create packages within the offering ────────────────────────
     if (offeringId) {
@@ -288,12 +309,13 @@ export async function setupRevenueCatCatalog(
       await ensurePackage("$rc_annual", "Annual", annualRcProductId);
     }
 
-    console.log(`[RevenueCat] Catalog setup complete for ${project.name}`);
+    console.log(`[RevenueCat] Catalog setup complete for ${project.name} (offering: ${offeringKey})`);
     return {
       ok: true,
       entitlementId,
       offeringId,
-      message: "RevenueCat catalog configured (entitlement + offering + packages)",
+      offeringKey,
+      message: `RevenueCat catalog configured — per-app offering: ${offeringKey}`,
     };
   } catch (err) {
     console.error("[RevenueCat] setupRevenueCatCatalog error:", err);

@@ -24,6 +24,7 @@ export const projects = pgTable("projects", {
   replitPrompt: text("replit_prompt"),
   stitchScreenshots: text("stitch_screenshots"),
   ascBundleId: text("asc_bundle_id"),
+  rcOfferingKey: text("rc_offering_key"),
   autopilot: boolean("autopilot").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),

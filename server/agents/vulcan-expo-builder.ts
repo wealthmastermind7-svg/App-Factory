@@ -424,7 +424,37 @@ Before outputting the final code, internally verify:
 
 If ANY item fails → revise that section before returning.
 
-Output ONLY clean React Native source code — no markdown fences, no explanations, no TypeScript type annotations. Start immediately with "import { useState, useEffect, useRef }".`;
+──────────────────────────────────────────────────────────────────
+MONETIZATION — PREMIUM PAYWALL MODAL (mandatory in every app)
+──────────────────────────────────────────────────────────────────
+Every app MUST include a fully-designed PaywallModal triggered whenever a locked feature is tapped.
+
+State: add const [showPaywall, setShowPaywall] = useState(false);
+
+PaywallModal design requirements:
+• Full-screen Modal (visible={showPaywall}) with a dark semi-transparent overlay backdrop
+• Crown emoji (👑) at top center in a large accent-colored circle, 64px
+• "Go Premium" heading bold white 28px
+• 3-4 short benefit lines with checkmarks: "✓ Unlock all features", "✓ Advanced analytics", "✓ Priority sync", "✓ No ads"
+• TWO subscription option cards side by side (flexDirection row):
+  - Monthly card: "$4.99 / month" with a "POPULAR" badge pill in accent color
+  - Annual card: "$29.99 / year" with a "SAVE 50%" badge pill in green
+  Both cards: borderRadius 18, borderWidth 1, borderColor rgba(acc,0.3), backgroundColor T.surfH, padding 16, flex 1
+• Primary "Subscribe Now" button: full-width, accent background, bold black text, borderRadius 16, height 56
+• "Restore Purchases" small text button below it in muted color
+• "Maybe Later ×" text dismiss at very bottom in muted color, onPress={() => setShowPaywall(false)}
+• Subscribe button onPress: Alert.alert('Subscribed! 🎉', 'Welcome to Premium. Enjoy all features.', [{text:'Awesome!', onPress:()=>setShowPaywall(false)}])
+
+// Production RevenueCat integration (include as JS comment):
+// import Purchases from 'react-native-purchases';
+// const offerings = await Purchases.getOfferings();
+// const offering = offerings.all['OFFERING_KEY'] ?? offerings.current;
+// await Purchases.purchasePackage(offering.monthly);
+
+When locked/premium features are tapped: onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); setShowPaywall(true); }}
+Replace ALL Alert.alert('Feature', 'Available in full version') stubs with this paywall trigger.
+
+Output ONLY clean React Native source code — no markdown fences, no explanations, no TypeScript type annotations. Start immediately with "import { useState, useEffect, useRef }".\`;
 
   // ── USER PROMPT — per-app specifics ───────────────────────────────────────
   const userPrompt = `Generate a complete, premium, fully-functional single-file React Native App.js for Expo Snack.
@@ -546,9 +576,15 @@ TECHNICAL REQUIREMENTS
      })}
 
 9. FULL INTERACTIVITY — EVERY TouchableOpacity must have a working onPress:
-   - Settings/info rows: onPress={() => Alert.alert('Feature', 'Available in full version')}
+   - Locked/premium features: onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); setShowPaywall(true); }}
    - Delete: onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setItems(prev => prev.filter(x => x.id !== item.id)); }}
    - Save new item: validate input, add to items, update completedDates, close modal, fire Success haptic
+
+10. PAYWALL MODAL — include after all other Modals in the JSX:
+    const [showPaywall, setShowPaywall] = useState(false);
+    The PaywallModal must follow ALL design requirements from the system prompt MONETIZATION section.
+    RevenueCat offering key for production: "${project.slug.toLowerCase().replace(/[^a-z0-9]/g, "_")}"
+    Bundle ID: "${project.bundleId}"
 
 Output ONLY the complete App.js source code starting with "import { useState, useEffect, useRef }".`;
 
