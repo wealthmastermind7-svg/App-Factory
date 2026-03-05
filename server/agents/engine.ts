@@ -6,7 +6,7 @@ import { generatePremiumAppCode } from "../integrations/app-template";
 import { syncRevenueCatMetrics, createRevenueCatApp } from "../integrations/revenuecat";
 import { uploadASCMetadata, findOrCreateASCApp } from "../integrations/asc";
 import { generateGeminiDesignSpec, generateGeminiAppCode, parseGeminiSpec } from "../integrations/gemini-design";
-import { generateStitchScreens, type StitchScreen } from "../integrations/stitch-design";
+import { generateStitchScreens, generateGeminiMockups, type StitchScreen } from "../integrations/stitch-design";
 import { generateClaudeAppCode } from "../integrations/claude-code";
 import { generateReplitLink, buildReplitPrompt } from "../integrations/replit-link";
 import { buildVulcanPrompt } from "./vulcan-expo-builder";
@@ -298,8 +298,8 @@ ${staticBlueprint}`;
       { name: parsedSpec.TAB3_NAME ?? "Settings", description: parsedSpec.TAB3_LAYOUT ?? "" },
     ];
 
-    // Parse onboarding screens from Gemini spec
-    const onboardCount = Math.min(parseInt(parsedSpec.ONBOARD_COUNT ?? "0", 10) || 0, 8);
+    // Parse onboarding screens from Gemini spec (up to 15 — matches high-converting app patterns)
+    const onboardCount = Math.min(parseInt(parsedSpec.ONBOARD_COUNT ?? "0", 10) || 0, 15);
     const onboardingScreens: { title: string; visual: string }[] = [];
     for (let i = 1; i <= onboardCount; i++) {
       const title = parsedSpec[`ONBOARD_${i}_TITLE`];
@@ -309,11 +309,23 @@ ${staticBlueprint}`;
     console.log(`[Engine] Onboarding screens parsed: ${onboardingScreens.length} for "${project.name}"`);
 
     stitchScreens = await generateStitchScreens(project.name, geminiSpec, tabs, onboardingScreens);
+
+    // Gemini image-generation fallback — activates when Stitch credits are exhausted
+    if (stitchScreens.length === 0) {
+      console.log(`[Engine] Stitch returned 0 screens — Gemini image fallback generating ${onboardingScreens.length + tabs.length} screens for "${project.name}"`);
+      try {
+        stitchScreens = await generateGeminiMockups(project.name, geminiSpec, onboardingScreens, tabs);
+      } catch (fallbackErr) {
+        console.warn(`[Engine] Gemini image fallback failed for "${project.name}": ${fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr)}`);
+      }
+    }
+
     if (stitchScreens.length > 0) {
       const withCode = stitchScreens.filter(s => s.htmlCode).length;
       const onboardDone = stitchScreens.filter(s => s.section === "onboarding").length;
       const mainDone = stitchScreens.filter(s => s.section === "main").length;
-      console.log(`[Engine] Stitch generated ${stitchScreens.length} screens (${onboardDone} onboarding + ${mainDone} main, ${withCode} with HTML) for "${project.name}"`);
+      const source = stitchScreens[0]?.screenshotUrl?.startsWith("data:") ? "Gemini fallback" : "Stitch";
+      console.log(`[Engine] ${source} generated ${stitchScreens.length} screens (${onboardDone} onboarding + ${mainDone} main, ${withCode} with HTML) for "${project.name}"`);
 
       // Store screenshot URLs in DB for UI display
       try {

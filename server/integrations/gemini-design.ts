@@ -122,19 +122,22 @@ Now design the ONBOARDING FLOW. Study what high-converting onboarding looks like
 - Health/wellness apps (Calm, Headspace): mood check-in → goal → sleep/stress target → social proof → paywall
 - Dating apps: photo upload → preferences → location → match preview → subscription
 
-Choose 5–8 screens that mirror proven high-converting patterns for THIS specific category. Each screen must have exactly one job:
-- Value hook (lead with the #1 outcome users want)
-- Personalisation question (makes users invested)
-- Social proof (testimonials, user count, press logos)
+Choose 10–15 screens that mirror proven high-converting patterns for THIS specific category. The best-converting apps (Calm, MyFitnessPal, Duolingo, YNAB) invest heavily in onboarding — it is where users commit. Each screen must have exactly one job:
+- Value hook (lead with the #1 outcome users want — make it emotional)
+- Personalisation question (makes users invested — collect their goal, level, preference)
+- Social proof (testimonials, star rating, user count, press logos)
 - Feature reveal (show don't tell, with animation description)
-- Permission ask (notifications, location, contacts — always contextual)
-- Paywall/upsell (show pricing AFTER user is invested)
+- Progress/momentum (show a loading bar "Building your plan...", creates commitment)
+- Permission ask (notifications, location, contacts — always contextual with clear benefit)
+- Name/profile capture (personalises the rest of the app)
+- Before/after transformation (visual proof of outcome)
+- Paywall/upsell (show pricing AFTER user is deeply invested — screen 10+ ideal)
 
 Each screen: full-bleed visual (NO bottom nav bar, NO tab bar), progress dots, single CTA button, bold hero area.
 
-ONBOARD_COUNT: [number, 5–8]
+ONBOARD_COUNT: [number, 10–15]
 ONBOARD_1_TITLE: [short screen title, e.g. "Your Daily Streak"]
-ONBOARD_1_VISUAL: [Stitch prompt description — full-bleed background color/gradient, hero illustration or icon type, headline text style, CTA button style. No bottom nav. Progress dots.]
+ONBOARD_1_VISUAL: [Stitch/image prompt description — full-bleed background color/gradient, hero illustration or icon type, headline text style, CTA button style. No bottom nav. Progress dots.]
 ONBOARD_2_TITLE: [title]
 ONBOARD_2_VISUAL: [description]
 ONBOARD_3_TITLE: [title]
@@ -143,12 +146,26 @@ ONBOARD_4_TITLE: [title]
 ONBOARD_4_VISUAL: [description]
 ONBOARD_5_TITLE: [title]
 ONBOARD_5_VISUAL: [description]
-ONBOARD_6_TITLE: [title, or omit if count < 6]
-ONBOARD_6_VISUAL: [description, or omit if count < 6]
-ONBOARD_7_TITLE: [title, or omit if count < 7]
-ONBOARD_7_VISUAL: [description, or omit if count < 7]
-ONBOARD_8_TITLE: [title, or omit if count < 8]
-ONBOARD_8_VISUAL: [description, or omit if count < 8]
+ONBOARD_6_TITLE: [title]
+ONBOARD_6_VISUAL: [description]
+ONBOARD_7_TITLE: [title]
+ONBOARD_7_VISUAL: [description]
+ONBOARD_8_TITLE: [title]
+ONBOARD_8_VISUAL: [description]
+ONBOARD_9_TITLE: [title]
+ONBOARD_9_VISUAL: [description]
+ONBOARD_10_TITLE: [title]
+ONBOARD_10_VISUAL: [description]
+ONBOARD_11_TITLE: [title, or omit if count < 11]
+ONBOARD_11_VISUAL: [description, or omit if count < 11]
+ONBOARD_12_TITLE: [title, or omit if count < 12]
+ONBOARD_12_VISUAL: [description, or omit if count < 12]
+ONBOARD_13_TITLE: [title, or omit if count < 13]
+ONBOARD_13_VISUAL: [description, or omit if count < 13]
+ONBOARD_14_TITLE: [title, or omit if count < 14]
+ONBOARD_14_VISUAL: [description, or omit if count < 14]
+ONBOARD_15_TITLE: [title, or omit if count < 15]
+ONBOARD_15_VISUAL: [description, or omit if count < 15]
 ---END_SPEC---`;
 
   const imageParts = DESIGN_REF_IMAGES.slice(0, 4).map(img => ({

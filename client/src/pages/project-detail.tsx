@@ -598,15 +598,25 @@ export default function ProjectDetail() {
             const onboardingShots = screenshots.filter(s => s.section === "onboarding");
             const mainShots = screenshots.filter(s => s.section === "main");
             const showLabels = onboardingShots.length > 0 && mainShots.length > 0;
+            const isGeminiFallback = screenshots.some(s => s.url?.startsWith("data:"));
             return (
               <Card data-testid="card-mockup-gallery">
                 <CardHeader className="px-4 pt-4 pb-2">
                   <CardTitle className="text-sm font-semibold flex items-center gap-2">
                     <span className="text-base">📱</span>
                     App Mockups
-                    <Badge variant="outline" className="ml-auto text-[10px] px-1.5 py-0.5 border-border">
-                      {screenshots.length} screens
-                    </Badge>
+                    <div className="ml-auto flex items-center gap-1.5">
+                      <Badge
+                        data-testid="badge-mockup-source"
+                        variant="outline"
+                        className={`text-[10px] px-1.5 py-0.5 ${isGeminiFallback ? "border-amber-500 text-amber-600 dark:text-amber-400" : "border-blue-500 text-blue-600 dark:text-blue-400"}`}
+                      >
+                        {isGeminiFallback ? "AI Mockup" : "Stitch"}
+                      </Badge>
+                      <Badge variant="outline" className="text-[10px] px-1.5 py-0.5 border-border">
+                        {screenshots.length} screens
+                      </Badge>
+                    </div>
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="px-4 pb-4 pt-0 space-y-4">
