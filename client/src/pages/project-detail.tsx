@@ -20,7 +20,7 @@ import { PHASES } from "@shared/schema";
 import {
   ArrowLeft, Skull, Star, Users, TrendingUp,
   DollarSign, Shield, Upload, ChevronRight, Package, Trash2,
-  Loader2, RefreshCw, ChevronDown, ChevronUp, Zap, ExternalLink, Copy
+  Loader2, RefreshCw, ChevronDown, ChevronUp, Zap, ExternalLink, Copy, ImageIcon
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
@@ -282,6 +282,30 @@ export default function ProjectDetail() {
     },
     onError: () => {
       toast({ title: "Error", description: "Monetization setup failed.", variant: "destructive" });
+    },
+  });
+
+  const generateScreenshotsMutation = useMutation({
+    mutationFn: () =>
+      apiRequest("POST", `/api/projects/${project?.id}/generate-screenshots`, { ascBundleId: ascBundleIdInput }).then(
+        (r) => r.json() as Promise<{ ok: boolean; composedCount: number; uploadedCount: number; message?: string; error?: string }>
+      ),
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/logs", project?.id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/logs"] });
+      if (data.error) {
+        toast({ title: "Screenshots note", description: data.error, variant: "destructive" });
+      } else {
+        toast({
+          title: data.ok ? "Screenshots uploaded" : "Screenshots composed",
+          description: data.ok
+            ? `${data.uploadedCount} of ${data.composedCount} screenshots uploaded to App Store Connect`
+            : (data.message ?? `${data.composedCount} screenshots composed`),
+        });
+      }
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Screenshot generation failed.", variant: "destructive" });
     },
   });
 
@@ -775,6 +799,37 @@ export default function ProjectDetail() {
                   )}
                 </Button>
               </div>
+
+              {(() => {
+                let shots: { url: string; title: string }[] = [];
+                try { shots = JSON.parse((project as any).stitchScreenshots ?? "[]"); } catch {}
+                if (shots.length === 0) return null;
+                return (
+                  <div className="pt-3 border-t border-border/50 space-y-2">
+                    <div className="flex items-center gap-1.5">
+                      <ImageIcon className="h-3.5 w-3.5 text-blue-400" />
+                      <span className="text-xs font-semibold text-foreground">App Store Screenshots</span>
+                      <Badge variant="outline" className="ml-auto text-[9px] px-1 py-0 border-border">{shots.length} mockups</Badge>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground leading-relaxed">
+                      Compose your Stitch mockups into branded App Store screenshots (1290×2796) with gradient headers and upload directly to App Store Connect.
+                    </p>
+                    <Button
+                      size="sm"
+                      data-testid="button-generate-screenshots"
+                      className="gap-1.5 w-full text-xs bg-blue-600 hover:bg-blue-700 text-white border-0"
+                      onClick={() => generateScreenshotsMutation.mutate()}
+                      disabled={generateScreenshotsMutation.isPending || !ascBundleIdInput}
+                    >
+                      {generateScreenshotsMutation.isPending ? (
+                        <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Generating screenshots…</>
+                      ) : (
+                        <><ImageIcon className="h-3.5 w-3.5" /> Generate &amp; Upload Screenshots →</>
+                      )}
+                    </Button>
+                  </div>
+                );
+              })()}
             </CardContent>
           </Card>
 

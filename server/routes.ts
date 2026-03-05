@@ -9,7 +9,8 @@ import { generateStitchScreens } from "./integrations/stitch-design";
 import { generateGeminiDesignSpec, parseGeminiSpec } from "./integrations/gemini-design";
 import { getEASBuildStatus } from "./integrations/eas";
 import { syncRevenueCatMetrics, setupRevenueCatCatalog } from "./integrations/revenuecat";
-import { submitForASCReview, setupASCMonetization } from "./integrations/asc";
+import { submitForASCReview, setupASCMonetization, uploadASCScreenshots } from "./integrations/asc";
+import { composeScreenshots, type ScreenshotInput } from "./integrations/screenshot-composer";
 import { getSchedulerStatus, setMaxPerDay, setMaxParallel } from "./scheduler";
 
 function slugify(name: string): string {
@@ -326,6 +327,90 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     } catch (err) {
       console.error("[Routes] setup-monetization failed:", err);
       res.status(500).json({ error: "Monetization setup failed" });
+    }
+  });
+
+  // Compose Stitch mockups into App Store screenshots and upload to ASC
+  app.post("/api/projects/:id/generate-screenshots", async (req, res) => {
+    try {
+      const project = await storage.getProjectById(req.params.id);
+      if (!project) return res.status(404).json({ error: "Not found" });
+
+      const { ascBundleId } = req.body as { ascBundleId?: string };
+
+      if (ascBundleId && ascBundleId !== (project as any).ascBundleId) {
+        await storage.updateProject(project.id, { ascBundleId } as any);
+      }
+
+      let screenshotInputs: ScreenshotInput[] = [];
+      try {
+        screenshotInputs = JSON.parse((project as any).stitchScreenshots ?? "[]");
+      } catch {
+        return res.status(400).json({ error: "No Stitch screenshots found for this project. Generate the app first." });
+      }
+
+      if (screenshotInputs.length === 0) {
+        return res.status(400).json({ error: "No Stitch screenshots found. Run the Stitch pipeline first." });
+      }
+
+      await storage.createLog({
+        projectId: project.id,
+        agent: "MercuryASO",
+        phase: "aso",
+        level: "info",
+        message: "Composing screenshots",
+        output: `Composing ${screenshotInputs.length} Stitch mockups into App Store screenshots (1290×2796, iPhone 6.7")…`,
+      });
+
+      const logs = await storage.getLogs(project.id);
+      const asoLog = logs.find((l) => l.agent === "MercuryASO" && l.output?.includes("TITLE:"));
+      let appTitle = project.name;
+      let appSubtitle = "";
+      if (asoLog?.output) {
+        const titleMatch = asoLog.output.match(/TITLE:\s*(.+)/i);
+        const subtitleMatch = asoLog.output.match(/SUBTITLE:\s*(.+)/i);
+        if (titleMatch) appTitle = titleMatch[1].trim().slice(0, 30);
+        if (subtitleMatch) appSubtitle = subtitleMatch[1].trim().slice(0, 30);
+      }
+
+      const composed = await composeScreenshots(
+        screenshotInputs,
+        appTitle,
+        appSubtitle,
+        project.category ?? "utilities",
+      );
+
+      await storage.createLog({
+        projectId: project.id,
+        agent: "MercuryASO",
+        phase: "aso",
+        level: "info",
+        message: "Uploading to ASC",
+        output: `Composed ${composed.length} screenshots. Uploading to App Store Connect…`,
+      });
+
+      const uploadResult = await uploadASCScreenshots(project, composed, ascBundleId);
+
+      await storage.createLog({
+        projectId: project.id,
+        agent: "MercuryASO",
+        phase: "aso",
+        level: uploadResult.ok ? "success" : "warn",
+        message: uploadResult.ok ? "Screenshots uploaded" : "Screenshots note",
+        output: uploadResult.message ?? `Uploaded ${uploadResult.uploadedCount} screenshots`,
+      });
+
+      return res.json({
+        ok: uploadResult.ok,
+        composedCount: composed.length,
+        uploadedCount: uploadResult.uploadedCount,
+        screenshotSetId: uploadResult.screenshotSetId,
+        message: uploadResult.message,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error("[Routes] generate-screenshots failed:", msg);
+      return res.status(500).json({ error: msg });
     }
   });
 

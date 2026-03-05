@@ -534,7 +534,8 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
       const enrichedUser = projectContext ? `${projectContext}\n\n--- Your Task ---\n${user}` : user;
 
       // Research and validation agents use live web search for real data
-      const usesWebSearch = agentName === "OrionResearch" || agentName === "VegaValidation";
+      // MercuryASO also uses web search to research real competitor keywords before writing metadata
+      const usesWebSearch = agentName === "OrionResearch" || agentName === "VegaValidation" || agentName === "MercuryASO";
 
       if (usesWebSearch) {
         console.log(`[Engine] ${agentName} running with live web search for "${project.name}"...`);

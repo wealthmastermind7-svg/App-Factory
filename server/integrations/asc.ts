@@ -1,5 +1,7 @@
 import type { Project } from "@shared/schema";
 import { webcrypto } from "crypto";
+import { createHash } from "crypto";
+import type { ComposedScreenshot } from "./screenshot-composer";
 
 const ASC_API = "https://api.appstoreconnect.apple.com/v1";
 const ASC_KEY_ID = process.env.ASC_KEY_ID;
@@ -320,6 +322,175 @@ export async function setupASCMonetization(
   } catch (err) {
     console.error("[ASC] setupASCMonetization error:", err);
     return { ok: false, message: `ASC monetization error: ${String(err)}` };
+  }
+}
+
+export async function uploadASCScreenshots(
+  project: Project,
+  screenshots: ComposedScreenshot[],
+  bundleIdOverride?: string,
+): Promise<{ ok: boolean; uploadedCount: number; screenshotSetId?: string; message?: string }> {
+  if (!ASC_KEY_ID || !ASC_ISSUER_ID || !ASC_PRIVATE_KEY) {
+    return { ok: false, uploadedCount: 0, message: "Apple App Store Connect credentials not configured" };
+  }
+  if (screenshots.length === 0) {
+    return { ok: false, uploadedCount: 0, message: "No screenshots to upload" };
+  }
+
+  try {
+    const appId = await findOrCreateASCApp(project, bundleIdOverride);
+    if (!appId) {
+      const bundleId = resolveAscBundleId(project, bundleIdOverride);
+      return { ok: false, uploadedCount: 0, message: `App not found in ASC for bundle ID: ${bundleId}` };
+    }
+
+    const versionsRes = await ascFetch(
+      `/apps/${appId}/appStoreVersions?filter[platform]=IOS&filter[appStoreState]=PREPARE_FOR_SUBMISSION`,
+    );
+    if (!versionsRes.ok) {
+      return { ok: false, uploadedCount: 0, message: "No version in PREPARE_FOR_SUBMISSION — upload an EAS build first" };
+    }
+    const versionsData = await versionsRes.json() as { data: { id: string }[] };
+    const versionId = versionsData.data?.[0]?.id;
+    if (!versionId) {
+      return { ok: false, uploadedCount: 0, message: "No PREPARE_FOR_SUBMISSION version found" };
+    }
+
+    const locRes = await ascFetch(`/appStoreVersions/${versionId}/appStoreVersionLocalizations`);
+    if (!locRes.ok) return { ok: false, uploadedCount: 0, message: "Failed to get version localizations" };
+    const locData = await locRes.json() as { data: { id: string; attributes: { locale: string } }[] };
+    const enLoc = locData.data?.find((l) => l.attributes.locale === "en-US") ?? locData.data?.[0];
+    if (!enLoc) return { ok: false, uploadedCount: 0, message: "No en-US localization found" };
+
+    // Find or create a screenshot set for iPhone 6.7"
+    const existingSetsRes = await ascFetch(
+      `/appStoreVersionLocalizations/${enLoc.id}/appScreenshotSets`,
+    );
+    let screenshotSetId: string | undefined;
+    if (existingSetsRes.ok) {
+      const setsData = await existingSetsRes.json() as { data: { id: string; attributes: { screenshotDisplayType: string } }[] };
+      const existing = setsData.data?.find((s) => s.attributes.screenshotDisplayType === "APP_IPHONE_67");
+      screenshotSetId = existing?.id;
+    }
+
+    if (!screenshotSetId) {
+      const createSetRes = await ascFetch("/appScreenshotSets", {
+        method: "POST",
+        body: JSON.stringify({
+          data: {
+            type: "appScreenshotSets",
+            attributes: { screenshotDisplayType: "APP_IPHONE_67" },
+            relationships: {
+              appStoreVersionLocalization: { data: { type: "appStoreVersionLocalizations", id: enLoc.id } },
+            },
+          },
+        }),
+      });
+      if (!createSetRes.ok) {
+        const err = await createSetRes.text();
+        return { ok: false, uploadedCount: 0, message: `Failed to create screenshot set: ${createSetRes.status} ${err}` };
+      }
+      const setData = await createSetRes.json() as { data: { id: string } };
+      screenshotSetId = setData.data.id;
+      console.log(`[ASC] Created screenshot set: ${screenshotSetId}`);
+    } else {
+      console.log(`[ASC] Reusing existing screenshot set: ${screenshotSetId}`);
+    }
+
+    let uploadedCount = 0;
+
+    for (const shot of screenshots) {
+      try {
+        const reserveRes = await ascFetch("/appScreenshots", {
+          method: "POST",
+          body: JSON.stringify({
+            data: {
+              type: "appScreenshots",
+              attributes: {
+                fileName: shot.fileName,
+                fileSize: shot.fileSize,
+              },
+              relationships: {
+                appScreenshotSet: { data: { type: "appScreenshotSets", id: screenshotSetId } },
+              },
+            },
+          }),
+        });
+
+        if (!reserveRes.ok) {
+          const err = await reserveRes.text();
+          console.warn(`[ASC] Reserve screenshot failed: ${reserveRes.status} ${err}`);
+          continue;
+        }
+
+        const reserveData = await reserveRes.json() as {
+          data: {
+            id: string;
+            attributes: {
+              uploadOperations: Array<{
+                method: string;
+                url: string;
+                length: number;
+                offset: number;
+                requestHeaders: Array<{ name: string; value: string }>;
+              }>;
+            };
+          };
+        };
+        const screenshotId = reserveData.data.id;
+        const uploadOps = reserveData.data.attributes.uploadOperations ?? [];
+
+        for (const op of uploadOps) {
+          const chunk = shot.buffer.slice(op.offset, op.offset + op.length);
+          const headers: Record<string, string> = {};
+          for (const h of op.requestHeaders ?? []) {
+            headers[h.name] = h.value;
+          }
+          const uploadRes = await fetch(op.url, {
+            method: op.method,
+            headers,
+            body: chunk,
+          });
+          if (!uploadRes.ok) {
+            console.warn(`[ASC] Upload chunk failed: ${uploadRes.status}`);
+          }
+        }
+
+        const commitRes = await ascFetch(`/appScreenshots/${screenshotId}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            data: {
+              type: "appScreenshots",
+              id: screenshotId,
+              attributes: {
+                uploaded: true,
+                sourceFileChecksum: shot.md5,
+              },
+            },
+          }),
+        });
+
+        if (commitRes.ok) {
+          uploadedCount++;
+          console.log(`[ASC] Screenshot uploaded and committed: ${shot.fileName}`);
+        } else {
+          const err = await commitRes.text();
+          console.warn(`[ASC] Commit screenshot failed: ${commitRes.status} ${err}`);
+        }
+      } catch (err) {
+        console.error(`[ASC] Error uploading screenshot ${shot.fileName}:`, err);
+      }
+    }
+
+    return {
+      ok: uploadedCount > 0,
+      uploadedCount,
+      screenshotSetId,
+      message: `${uploadedCount} of ${screenshots.length} screenshots uploaded to App Store Connect`,
+    };
+  } catch (err) {
+    console.error("[ASC] uploadASCScreenshots error:", err);
+    return { ok: false, uploadedCount: 0, message: `ASC screenshot upload error: ${String(err)}` };
   }
 }
 
