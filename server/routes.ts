@@ -227,6 +227,30 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
+  // Manually trigger MercuryASO agent with optional ASC bundle ID override
+  app.post("/api/projects/:id/run-aso", async (req, res) => {
+    try {
+      const project = await storage.getProjectById(req.params.id);
+      if (!project) return res.status(404).json({ error: "Not found" });
+
+      const { ascBundleId } = req.body ?? {};
+
+      if (ascBundleId && typeof ascBundleId === "string") {
+        await storage.updateProject(project.id, { ascBundleId } as any);
+      }
+
+      const fresh = (await storage.getProjectById(project.id))!;
+
+      res.json({ ok: true, message: "MercuryASO agent started — metadata will be generated and uploaded to App Store Connect" });
+
+      runAgent(fresh, "aso").catch((err) =>
+        console.error("[Routes] run-aso failed:", err)
+      );
+    } catch {
+      res.status(500).json({ error: "Failed to trigger MercuryASO" });
+    }
+  });
+
   // Submit for App Store Review (real ASC API)
   app.post("/api/projects/:id/submit-review", async (req, res) => {
     try {

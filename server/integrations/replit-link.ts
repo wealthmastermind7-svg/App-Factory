@@ -96,7 +96,20 @@ export function buildReplitPrompt(
     ? `\n## Product Requirements\n${prdContent.slice(0, 1800)}`
     : "";
 
-  const prompt = `Build a complete production iOS/Android app called "${project.name}".
+  const prompt = `⚠️ CRITICAL REQUIREMENTS — READ BEFORE ANYTHING ELSE ⚠️
+
+Bundle ID: ${project.bundleId}
+You MUST use this EXACT bundle ID in:
+- app.json → expo.ios.bundleIdentifier: "${project.bundleId}"
+- app.json → expo.android.package: "${project.bundleId}"
+- eas.json (if present)
+Do NOT use "app.replit.*" format. Do NOT generate a new bundle ID. This is non-negotiable.
+
+App Name: ${project.name}
+
+---
+
+Build a complete production iOS/Android app called "${project.name}".
 
 ## Concept
 ${project.description ?? `A ${cat} app for mobile users.`}
@@ -143,6 +156,7 @@ ${prdSection}
 - All API endpoints require JWT auth middleware except /auth/register and /auth/login
 - Use environment variables for all secrets (DATABASE_URL, JWT_SECRET, REVENUECAT_API_KEY)
 - TypeScript strict mode throughout
+- Bundle ID: MUST be "${project.bundleId}" in app.json and eas.json — exact match required, no changes allowed
 `;
 
   return prompt;

@@ -23,6 +23,7 @@ export const projects = pgTable("projects", {
   replitLink: text("replit_link"),
   replitPrompt: text("replit_prompt"),
   stitchScreenshots: text("stitch_screenshots"),
+  ascBundleId: text("asc_bundle_id"),
   autopilot: boolean("autopilot").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),

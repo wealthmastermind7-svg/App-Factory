@@ -76,6 +76,10 @@ async function ascFetch(path: string, options: RequestInit = {}) {
   return response;
 }
 
+export function resolveAscBundleId(project: Project, override?: string): string {
+  return override ?? (project as any).ascBundleId ?? project.bundleId;
+}
+
 export async function lookupASCApp(bundleId: string): Promise<string | null> {
   try {
     const res = await ascFetch(`/apps?filter[bundleId]=${encodeURIComponent(bundleId)}&fields[apps]=bundleId,name`);
@@ -92,12 +96,13 @@ export async function lookupASCApp(bundleId: string): Promise<string | null> {
   }
 }
 
-export async function findOrCreateASCApp(project: Project): Promise<string | null> {
+export async function findOrCreateASCApp(project: Project, bundleIdOverride?: string): Promise<string | null> {
   // Apple's API does not allow creating new apps programmatically (403 FORBIDDEN).
   // Apps must be registered at appstoreconnect.apple.com first, then Atlas can update metadata.
-  const existing = await lookupASCApp(project.bundleId);
+  const bundleId = resolveAscBundleId(project, bundleIdOverride);
+  const existing = await lookupASCApp(bundleId);
   if (!existing) {
-    console.warn(`[ASC] "${project.bundleId}" not found in App Store Connect. Register this bundle ID at appstoreconnect.apple.com to enable metadata upload.`);
+    console.warn(`[ASC] "${bundleId}" not found in App Store Connect. Register this bundle ID at appstoreconnect.apple.com to enable metadata upload.`);
   }
   return existing;
 }
@@ -108,14 +113,14 @@ export async function uploadASCMetadata(project: Project, metadata: {
   keywords?: string;
   description?: string;
   promotionalText?: string;
-}): Promise<boolean> {
+}, bundleIdOverride?: string): Promise<boolean> {
   if (!ASC_KEY_ID || !ASC_ISSUER_ID || !ASC_PRIVATE_KEY) {
     console.warn("[ASC] Credentials not configured — skipping metadata upload");
     return false;
   }
 
   try {
-    const appId = await findOrCreateASCApp(project);
+    const appId = await findOrCreateASCApp(project, bundleIdOverride);
     if (!appId) return false;
 
     const versionsRes = await ascFetch(

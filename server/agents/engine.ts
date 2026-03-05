@@ -672,9 +672,11 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
       const freshProject = await storage.getProjectById(project.id);
       if (freshProject) {
         // Find or create the app in App Store Connect first
-        await findOrCreateASCApp(freshProject);
+        // Use ascBundleId override if set (e.g. when built via Replit Agent which may use a different bundle ID)
+        const bundleIdOverride = (freshProject as any).ascBundleId ?? undefined;
+        await findOrCreateASCApp(freshProject, bundleIdOverride);
         const metadata = parseASCMetadata(output);
-        await uploadASCMetadata(freshProject, metadata);
+        await uploadASCMetadata(freshProject, metadata, bundleIdOverride);
       }
     } else {
       await storage.updateProject(project.id, { runStatus: "idle" });

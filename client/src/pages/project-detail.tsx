@@ -232,6 +232,32 @@ export default function ProjectDetail() {
     },
   });
 
+  const [ascBundleIdInput, setAscBundleIdInput] = useState<string>("");
+
+  useEffect(() => {
+    if (project) {
+      setAscBundleIdInput((project as any).ascBundleId ?? project.bundleId ?? "");
+    }
+  }, [project?.id]);
+
+  const runAsoMutation = useMutation({
+    mutationFn: () =>
+      apiRequest("POST", `/api/projects/${project?.id}/run-aso`, { ascBundleId: ascBundleIdInput }).then(
+        (r) => r.json() as Promise<{ ok: boolean; message: string }>
+      ),
+    onSuccess: (data: { ok: boolean; message: string }) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/logs", project?.id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/logs"] });
+      toast({
+        title: data.ok ? "MercuryASO activated" : "ASO note",
+        description: data.message,
+      });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to trigger MercuryASO agent.", variant: "destructive" });
+    },
+  });
+
   const autopilotMutation = useMutation({
     mutationFn: (autopilot: boolean) => apiRequest("PATCH", `/api/projects/${project?.id}`, { autopilot }),
     onSuccess: () => {
@@ -655,6 +681,50 @@ export default function ProjectDetail() {
                   {project.bundleId}
                 </p>
               </div>
+            </CardContent>
+          </Card>
+
+          <Card data-testid="card-mercury-aso" className="border-green-500/40 bg-green-500/5">
+            <CardHeader className="px-4 pt-4 pb-2">
+              <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                <div className="h-2 w-2 rounded-full bg-green-500 flex-shrink-0" />
+                MercuryASO — App Store Optimization
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="px-4 pb-4 pt-0 space-y-3">
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Generate AI-written App Store metadata (title, subtitle, keywords, description) and upload it directly to App Store Connect.
+              </p>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-foreground" htmlFor="input-asc-bundle-id">
+                  App Store Connect Bundle ID
+                </label>
+                <input
+                  id="input-asc-bundle-id"
+                  data-testid="input-asc-bundle-id"
+                  type="text"
+                  value={ascBundleIdInput}
+                  onChange={(e) => setAscBundleIdInput(e.target.value)}
+                  className="w-full text-xs font-mono px-3 py-2 rounded-md border border-border bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-green-500"
+                  placeholder="com.yourcompany.appname"
+                />
+                <p className="text-[10px] text-muted-foreground leading-relaxed">
+                  If built via Replit Agent, the registered bundle ID may differ from Atlas's generated one (e.g. <span className="font-mono">app.replit.yourapp</span>).
+                </p>
+              </div>
+              <Button
+                size="sm"
+                data-testid="button-activate-aso"
+                className="gap-1.5 w-full text-xs bg-green-600 hover:bg-green-700 text-white border-0"
+                onClick={() => runAsoMutation.mutate()}
+                disabled={runAsoMutation.isPending || !ascBundleIdInput}
+              >
+                {runAsoMutation.isPending ? (
+                  <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Activating MercuryASO…</>
+                ) : (
+                  <>Activate MercuryASO →</>
+                )}
+              </Button>
             </CardContent>
           </Card>
 
