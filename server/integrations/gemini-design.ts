@@ -193,7 +193,7 @@ ONBOARD_15_VISUAL: [description, or omit if count < 15]
       model: "gemini-2.5-flash",
       contents,
       config: {
-        maxOutputTokens: 4096,
+        maxOutputTokens: 8192,
       },
     });
 
@@ -201,8 +201,10 @@ ONBOARD_15_VISUAL: [description, or omit if count < 15]
 
     const spec = response.text ?? null;
     if (spec) {
-      const hasOnboarding = spec.includes("ONBOARD_COUNT");
-      console.log(`[GeminiDesign] Generated spec for "${name}" (${spec.length} chars, onboarding=${hasOnboarding})`);
+      const parsed = parseGeminiSpec(spec);
+      const onboardCount = parsed.ONBOARD_COUNT ?? "0";
+      const onboardEntries = Object.keys(parsed).filter(k => k.startsWith("ONBOARD_") && k.endsWith("_TITLE")).length;
+      console.log(`[GeminiDesign] Parsed spec for "${name}": ONBOARD_COUNT=${onboardCount}, entries=${onboardEntries} (${spec.length} chars)`);
     }
     return spec;
   } catch (err: unknown) {

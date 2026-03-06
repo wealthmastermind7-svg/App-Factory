@@ -306,7 +306,70 @@ ${staticBlueprint}`;
       const visual = parsedSpec[`ONBOARD_${i}_VISUAL`];
       if (title && visual) onboardingScreens.push({ title, visual });
     }
-    console.log(`[Engine] Onboarding screens parsed: ${onboardingScreens.length} for "${project.name}"`);
+
+    // Safety net: if spec was truncated and yielded no onboarding, use category-based defaults
+    if (onboardingScreens.length === 0) {
+      const bg = parsedSpec.PALETTE_BG ?? "#1A1A2E";
+      const acc = parsedSpec.PALETTE_ACC ?? "#7C3AED";
+      const feel = parsedSpec.BRAND_FEEL ?? "premium";
+      const catDefaults: Record<string, { title: string; visual: string }[]> = {
+        health: [
+          { title: "Feel Better Every Day", visual: `Full-bleed gradient ${bg} to ${acc}. Large pulsing heart icon centered. Bold headline "Your wellness journey starts here". Progress dots. ${feel} aesthetic. Single CTA "Get Started".` },
+          { title: "What's Your Goal?", visual: `Dark ${bg} background. 3 large selectable cards: Sleep Better, Reduce Stress, Build Habits. Accent ${acc} highlight on selection. No bottom nav. Progress dots.` },
+          { title: "Trusted by Millions", visual: `${bg} background. 3 star ratings from App Store. Large "4.8 ★" in ${acc}. User count badge. Testimonial quote. Bold social proof layout. Progress dots.` },
+          { title: "Stay on Track", visual: `${bg} background. Notification permission illustration. "We'll remind you at the perfect moment" headline. Allow/Skip CTA pair. Progress dots. ${feel} aesthetic.` },
+          { title: "Start Your Journey", visual: `${acc} gradient background. Premium paywall card. Monthly $4.99 and Annual $29.99 options. "7-day free trial" badge. Large CTA button. Progress dots.` },
+        ],
+        fitness: [
+          { title: "Train Smarter", visual: `Full-bleed ${bg} with athletic silhouette illustration. Bold "Transform Your Body" headline. ${acc} accent lines. Progress dots. ${feel} feel. "Start Free Trial" CTA.` },
+          { title: "What's Your Level?", visual: `${bg} background. Three large cards: Beginner, Intermediate, Advanced. Each with icon and brief description. ${acc} highlight selection. Progress dots.` },
+          { title: "Set Your First Goal", visual: `${bg} background. Goal selector wheel or cards: Lose Weight, Build Muscle, Improve Endurance, Stay Active. ${acc} accent. Progress dots.` },
+          { title: "Used by Champions", visual: `${bg} background. Large "2M+ athletes" stat in ${acc}. Press logos row. App Store rating. Two testimonial cards. Progress dots.` },
+          { title: "Unlock Full Access", visual: `${acc} to dark gradient. Paywall card listing key features. Monthly and Annual pricing. "Start 7-Day Free Trial" CTA. ${feel} premium aesthetic. Progress dots.` },
+        ],
+        finance: [
+          { title: "Money Made Simple", visual: `${bg} background. Upward trending chart illustration in ${acc}. "Take control of your finances" headline. ${feel} aesthetic. Progress dots. "Get Started" CTA.` },
+          { title: "What's Your Goal?", visual: `${bg} background. Four goal cards: Save More, Pay Off Debt, Invest, Budget Better. ${acc} selection highlight. Progress dots.` },
+          { title: "Your Data is Safe", visual: `${bg} background. Shield/lock illustration in ${acc}. "Bank-level 256-bit encryption" headline. Three trust badges. Progress dots.` },
+          { title: "Join 500K+ Users", visual: `${bg} background. "4.9 ★" in large ${acc} text. Three App Store review quotes. User count chip. Progress dots.` },
+          { title: "Go Premium", visual: `${acc} gradient background. Feature comparison: Free vs Premium. Monthly $4.99 / Annual $29.99. "Try Free for 7 Days" CTA. Progress dots.` },
+        ],
+        productivity: [
+          { title: "Do More Every Day", visual: `${bg} background. Animated checklist illustration in ${acc}. "Your most productive self" headline. ${feel} aesthetic. Progress dots. "Get Started" CTA.` },
+          { title: "How Do You Work?", visual: `${bg} background. Work style cards: Solo, Team, Student, Manager. ${acc} highlight. Brief description on each. Progress dots.` },
+          { title: "Sync Everything", visual: `${bg} background. Integration icons: Calendar, Slack, Notion. "Works with the tools you already use" headline. ${acc} accent. Progress dots.` },
+          { title: "Loved by Thousands", visual: `${bg} background. "4.8 ★ App Store" large in ${acc}. Three quote cards from verified users. "Join 300K+ professionals" badge. Progress dots.` },
+          { title: "Unlock Pro Features", visual: `${acc} to ${bg} gradient. Feature checklist with checkmarks. Monthly $4.99 / Annual $29.99. "Try Free 7 Days" CTA. Progress dots.` },
+        ],
+        food: [
+          { title: "Cook Like a Pro", visual: `Warm gradient background. Beautiful food photography illustration. "Discover your next favourite meal" headline. ${acc} accent. Progress dots. "Get Started" CTA.` },
+          { title: "Your Taste Profile", visual: `${bg} background. Cuisine cards: Italian, Asian, Mexican, Mediterranean, Healthy. Multi-select with ${acc} highlight. Progress dots.` },
+          { title: "Any Dietary Needs?", visual: `${bg} background. Diet filter chips: Vegetarian, Vegan, Gluten-Free, Keto, Dairy-Free. ${acc} selection. Progress dots.` },
+          { title: "Recipes People Love", visual: `${bg} background. "4.9 ★" rating in ${acc}. Three recipe cards with dish photos and user reviews. "500K+ recipes" badge. Progress dots.` },
+          { title: "Full Recipe Library", visual: `${acc} gradient. Premium plan card. Monthly $4.99 / Annual $29.99. "Unlock all recipes & meal plans" sub-headline. "Start Free Trial" CTA. Progress dots.` },
+        ],
+        education: [
+          { title: "Learn Anything", visual: `${bg} background. Book/graduation cap illustration in ${acc}. "Master new skills in minutes a day" headline. ${feel} aesthetic. Progress dots. "Start Learning" CTA.` },
+          { title: "What Do You Want to Learn?", visual: `${bg} background. Subject cards: Languages, Coding, Business, Science, Arts. ${acc} highlight. Progress dots.` },
+          { title: "Set Your Daily Goal", visual: `${bg} background. Time picker: 5, 10, 15, 20 minutes per day. ${acc} selected state. "Consistency beats intensity" sub-copy. Progress dots.` },
+          { title: "Students Love Us", visual: `${bg} background. "4.8 ★" in ${acc}. Three student testimonials. "1M+ learners" badge. Progress dots.` },
+          { title: "Unlock All Courses", visual: `${acc} gradient background. Feature list. Monthly $4.99 / Annual $29.99 with "SAVE 50%" badge. "Start 7-Day Free Trial" CTA. Progress dots.` },
+        ],
+        utilities: [
+          { title: "Work Smarter", visual: `${bg} background. App icon large and centred in ${acc}. Bold value proposition headline. ${feel} aesthetic. Progress dots. "Get Started" CTA.` },
+          { title: "Personalise Your Experience", visual: `${bg} background. 3–4 preference cards with icons. ${acc} highlight on selection. Brief descriptions. Progress dots.` },
+          { title: "Enable Notifications", visual: `${bg} background. Notification bell illustration in ${acc}. "Never miss a thing" headline. Clear benefit copy. Allow/Later CTA. Progress dots.` },
+          { title: "Loved by Users", visual: `${bg} background. "4.8 ★" App Store rating in ${acc}. Three user review quotes. User count badge. Progress dots.` },
+          { title: "Go Premium", visual: `${acc} gradient background. Feature comparison list. Monthly $4.99 / Annual $29.99. "Try Free for 7 Days" large CTA button. Progress dots.` },
+        ],
+      };
+      const catKey = Object.keys(catDefaults).find(k => cat.includes(k)) ?? "utilities";
+      const defaults = catDefaults[catKey];
+      onboardingScreens.push(...defaults);
+      console.log(`[Engine] No onboarding screens in spec — using category default for "${project.name}" (${catKey}): ${defaults.length} screens`);
+    }
+
+    console.log(`[Engine] Onboarding screens: ${onboardingScreens.length} for "${project.name}"`);
 
     stitchScreens = await generateStitchScreens(project.name, geminiSpec, tabs, onboardingScreens);
 
