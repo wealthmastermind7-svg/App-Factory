@@ -11,6 +11,7 @@ import { getEASBuildStatus } from "./integrations/eas";
 import { syncRevenueCatMetrics, setupRevenueCatCatalog } from "./integrations/revenuecat";
 import { submitForASCReview, setupASCMonetization, uploadASCScreenshots } from "./integrations/asc";
 import { composeScreenshots, type ScreenshotInput } from "./integrations/screenshot-composer";
+import { generateScreenshotCaptions } from "./integrations/screenshot-captions";
 import { getSchedulerStatus, setMaxPerDay, setMaxParallel } from "./scheduler";
 
 function slugify(name: string): string {
@@ -382,11 +383,21 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         if (subtitleMatch) appSubtitle = subtitleMatch[1].trim().slice(0, 30);
       }
 
+      const captions = await generateScreenshotCaptions(
+        project.name,
+        project.description ?? "",
+        project.category ?? "utilities",
+        screenshotInputs,
+        appTitle,
+        appSubtitle,
+      );
+
       const composed = await composeScreenshots(
         screenshotInputs,
         appTitle,
         appSubtitle,
         project.category ?? "utilities",
+        captions,
       );
 
       await storage.createLog({

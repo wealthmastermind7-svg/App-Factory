@@ -356,6 +356,41 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } {
   };
 }
 
+// ─── iPhone bezel frame overlay ──────────────────────────────────────────
+// Draws a realistic iPhone frame (Dynamic Island, rounded body, home indicator)
+// on top of the composited mockup so ASC screenshots look like real phone screens.
+
+function buildPhoneFrameSvg(px: number, py: number, pw: number, ph: number): string {
+  const rx = Math.round(pw * 0.09);
+  const strokeW = Math.max(6, Math.round(pw * 0.008));
+
+  const diW = Math.round(pw * 0.26);
+  const diH = Math.round(pw * 0.035);
+  const diRx = Math.round(diH / 2);
+  const diX = px + Math.round((pw - diW) / 2);
+  const diY = py + Math.round(pw * 0.038);
+
+  const hiW = Math.round(pw * 0.30);
+  const hiH = Math.max(4, Math.round(pw * 0.005));
+  const hiRx = Math.round(hiH / 2);
+  const hiX = px + Math.round((pw - hiW) / 2);
+  const hiY = py + ph - Math.round(ph * 0.022) - hiH;
+
+  const innerInset = strokeW + 2;
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${CANVAS_W}" height="${CANVAS_H}">
+  <rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="${rx}" ry="${rx}"
+        fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="${strokeW}"/>
+  <rect x="${px + innerInset}" y="${py + innerInset}" width="${pw - innerInset * 2}" height="${ph - innerInset * 2}"
+        rx="${Math.max(0, rx - innerInset)}" ry="${Math.max(0, rx - innerInset)}"
+        fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="${Math.max(3, strokeW - 2)}"/>
+  <rect x="${diX}" y="${diY}" width="${diW}" height="${diH}" rx="${diRx}" ry="${diRx}"
+        fill="black"/>
+  <rect x="${hiX}" y="${hiY}" width="${hiW}" height="${hiH}" rx="${hiRx}" ry="${hiRx}"
+        fill="rgba(255,255,255,0.55)"/>
+</svg>`;
+}
+
 // ─── Main composer ───────────────────────────────────────────────────────
 
 export async function composeScreenshots(
@@ -363,6 +398,7 @@ export async function composeScreenshots(
   appTitle: string,
   appSubtitle: string,
   category: string,
+  captions?: string[],
 ): Promise<ComposedScreenshot[]> {
   const palette = getPalette(category);
   const results: ComposedScreenshot[] = [];
@@ -370,7 +406,8 @@ export async function composeScreenshots(
   for (let i = 0; i < Math.min(screenshots.length, 10); i++) {
     const { url, title } = screenshots[i];
     try {
-      const headline = i === 0 ? appTitle : title;
+      const captionText = captions?.[i];
+      const headline = i === 0 ? appTitle : (captionText ?? title);
       const subline = i === 0 ? appSubtitle : "";
 
       const tplFn = TEMPLATES[i % TEMPLATES.length];
@@ -396,18 +433,22 @@ export async function composeScreenshots(
           .png()
           .toBuffer();
 
-        // Clip phone to canvas bounds
         const clampedLeft = Math.max(0, Math.min(phone.x, CANVAS_W - 1));
         const clampedTop = Math.max(0, Math.min(phone.y, CANVAS_H - 1));
         layers.push({ input: resized, left: clampedLeft, top: clampedTop });
       }
+
+      // iPhone bezel frame — drawn on top of the mockup
+      const frameSvg = buildPhoneFrameSvg(phone.x, phone.y, phone.w, phone.h);
+      const frameBuf = await sharp(Buffer.from(frameSvg)).png().toBuffer();
+      layers.push({ input: frameBuf, left: 0, top: 0 });
 
       const pngBuf = await baseCanvas.composite(layers).png({ compressionLevel: 6 }).toBuffer();
       const md5 = createHash("md5").update(pngBuf).digest("hex");
       const fileName = `screenshot-${i + 1}-${Date.now()}.png`;
 
       results.push({ buffer: pngBuf, md5, fileName, fileSize: pngBuf.length });
-      console.log(`[ScreenshotComposer] Screenshot ${i + 1} (tpl:${i % TEMPLATES.length}): ${Math.round(pngBuf.length / 1024)}KB`);
+      console.log(`[ScreenshotComposer] Screenshot ${i + 1} (tpl:${i % TEMPLATES.length}, caption:"${headline.slice(0, 20)}"): ${Math.round(pngBuf.length / 1024)}KB`);
     } catch (err) {
       console.error(`[ScreenshotComposer] Failed screenshot ${i + 1}:`, err);
     }
