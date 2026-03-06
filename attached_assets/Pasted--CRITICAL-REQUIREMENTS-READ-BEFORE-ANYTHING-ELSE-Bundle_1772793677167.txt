@@ -1,0 +1,256 @@
+⚠️ CRITICAL REQUIREMENTS — READ BEFORE ANYTHING ELSE ⚠️
+
+Bundle ID: com.atlas.smartbudgetplanner
+You MUST use this EXACT bundle ID in:
+- app.json → expo.ios.bundleIdentifier: "com.atlas.smartbudgetplanner"
+- app.json → expo.android.package: "com.atlas.smartbudgetplanner"
+- eas.json (if present)
+Do NOT use "app.replit.*" format. Do NOT generate a new bundle ID. This is non-negotiable.
+
+App Name: Smart Budget Planner
+
+---
+
+Build a complete production iOS/Android app called "Smart Budget Planner".
+
+## Concept
+A financial app that uses AI to suggest personalized budgeting and savings plans based on users' income, expenses, and savings goals.
+Category: finance | Bundle ID: com.atlas.smartbudgetplanner
+
+## Tech Stack
+- React Native + Expo SDK 54 (TypeScript) — frontend
+- Express.js REST API — backend
+- PostgreSQL via Replit built-in DB (DATABASE_URL env var, use Drizzle ORM)
+- JWT authentication (email + password, bcrypt, access + refresh tokens)
+- RevenueCat SDK for subscriptions (hard paywall: 7-day free trial, then $4.99/month or $29.99/year)
+- Push notifications via Expo Notifications
+- AsyncStorage for offline caching
+
+## Visual Design (Google Stitch mockups)
+Background: #1A202C | Accent: #00CBA8 | Surface: #2D3748
+Brand feel: techy | Hero: TIMELINE_FEED — Large, centered, bold current month/year (48px, #F7FAFC) followed by a scrollable horizontal timeline of upcoming months, each with a subtle projected balance mini-sparkline and a small icon indicating a key event (e.g., 'rent due', 'savings goal met'). The current month's sparkline is highlighted with a soft glow in PALETTE_ACC. The overall section is a wide, shallow card with a gradient background from PALETTE_BG to PALETTE_SURF, sitting at the top of the screen.
+Cards: bg #2D3748, borderRadius 16px, borderWidth 0px, borderColor none, shadow 0px 4px 12px rgba(0,0,0,0.2), padding 20px
+Bottom tab navigation: Home | Plans | Insights
+
+## Screen Designs (HTML/CSS reference — extract exact hex colors and layout from these)
+### Screen 1 — Smart Budget Onboarding 1
+```html
+<html class="dark"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#00ccaa",
+                        "background-light": "#f5f8f8",
+                        "background-dark": "#0f2320",
+                        "slate-custom": "#1a202c",
+                    },
+                    fontFamily: {
+                        "display": ["Manrope", "sans-serif"]
+                    },
+                    borderRadius: {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                },
+            },
+        }
+    </script>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100 antialiased">
+<div class="relative flex h-screen w-full max-w-[430px] mx-auto flex-col bg-background-light dark:bg-background-dark overflow-hidden">
+<!-- Main Content Area -->
+<div class="flex-1 flex flex-col justify-center items-center px-6">
+<!-- Techy Abstract Illustration Container -->
+<div class="w-full aspect-square relative flex items-center justify-center mb-12">
+<!-- Decorative background elements to simulate the techy illustration -->
+<div class="absolute inset-0 bg-primary/5 rounded-full blur-3xl"></div>
+<div class="relative w-full h-full flex items-end justify-center gap-2 px-8 pb-12">
+<!-- Stylized Bar Charts representing growth -->
+<div class="w-4 bg-primary/20 rounded-t-lg h-1/4"></div>
+<div class="w-4 bg-primary/40 rounded-t-lg h-1/3"></div>
+<div class="w-4 bg-primary/60 rounded-t-lg h-1/2"></div>
+<div class="w-4 bg-primary/80 rounded-t-lg h-2/3"></div>
+<div class="w-4 bg-pri
+```
+
+### Screen 2 — Smart Budget Goal Selection
+```html
+<html class="dark"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#00cc22",
+            "background-light": "#f5f8f6",
+            "background-dark": "#0f2312",
+          },
+          fontFamily: {
+            "display": ["Manrope"]
+          },
+          borderRadius: {"DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px"},
+        },
+      },
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Manrope', sans-serif;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background-light dark:bg-background-dark text-slate-900 dark:text-slate-100 antialiased">
+<div class="relative flex min-h-screen w-full flex-col bg-background-light dark:bg-background-dark overflow-x-hidden font-display">
+<div class="flex flex-col px-6 pt-12 pb-6">
+<h1 class="text-slate-900 dark:text-slate-100 tracking-tight text-[32px] font-bold leading-tight pb-2">
+        What are your goals?
+      </h1>
+<p class="text-slate-600 dark:text-slate-400 text-base font-normal leading-normal">
+        Select all that apply.
+      </p>
+</div>
+<div class="grid grid-cols-2 gap-4 px-6 pb-8">
+<div class="relative group cursor-pointer aspect-square rounded-xl overflow-hidden border-2 border-transparent hover:border-primary transition-colors bg-primary/10 dark:bg-primary/5 flex flex-col justify-between p-5">
+<div class="flex h-12 w-12 items-center justify-center rounded-lg bg-primary/20 text-primary">
+<span class="material-symbols-outlined text-3xl">home</span>
+</div>
+<p class="text-slate-900 dark:text-slate-100 text-lg font-bold leading-tight">Save for a Home</p>
+</div>
+<div class="relative group cursor-pointer aspect-square rounded-xl overflow-hidden border-2 border-transparent hover:border-primary transition-colors bg-primary/10 dark:bg-pri
+```
+
+### Screen 3 — Smart Budget AI Insights
+```html
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Smart Budget AI Insights</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#00cca3",
+                        "background-light": "#f5f8f8",
+                        "background-dark": "#0f231f",
+                    },
+                    fontFamily: {
+                        "display": ["Manrope"]
+                    },
+                    borderRadius: {"DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px"},
+                },
+            },
+        }
+    </script>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100 min-h-screen flex items-center justify-center p-4">
+<!-- Mobile Screen Container -->
+<div class="relative w-full max-w-[400px] h-[812px] bg-slate-900 dark:bg-background-dark overflow-hidden flex flex-col rounded-[3rem] border-[8px] border-slate-800 shadow-2xl">
+<!-- Status Bar Placeholder (iOS Style) -->
+<div class="h-11 w-full flex justify-between px-8 pt-4 items-center">
+<span class="text-xs font-bold dark:text-slate-100">9:41</span>
+<div class="flex gap-1.5 items-center">
+<span class="material-symbols-outlined text-sm dark:text-slate-100">signal_cellular_alt</span>
+<span class="material-symbols-outlined text-sm dark:text-slate-100">wifi</span>
+<span class="material-symbols-outlined text-sm dark:text-slate-100">battery_full</span>
+</div>
+</div>
+<!-- Main Onboarding Content -->
+<div class="flex-1 flex flex-col items-center justify-between px-8 py-12">
+<!-- Hero Illustration Area -->
+<div class="relative w-full aspect-square flex items-center justify-center">
+<!-- Abstract Neural Network Visualization -->
+<div class=
+```
+
+## PostgreSQL Data Models (Drizzle ORM)
+```sql
+users (id, email, password_hash, currency, monthly_budget, created_at)
+accounts (id, user_id, name, type, balance, institution, updated_at)
+transactions (id, account_id, user_id, amount, category, merchant, note, occurred_at)
+budgets (id, user_id, category, monthly_limit, created_at)
+goals (id, user_id, name, target_amount, current_amount, target_date)
+```
+
+## Product Requirements
+**Product Requirements Document (PRD)**
+
+---
+
+### 1. Problem Statement
+Managing personal finances effectively is a challenge for many individuals. Current budget planning apps often lack personalized insights, leading to generic budgeting that does not cater to individual financial habits and goals.
+
+### 2. User Stories
+- **As a user**, I want to input my income and expenses so that the app can provide me with a personalized budgeting plan.
+- **As a user**, I want to set specific savings goals for different timelines to have a clear vision of my financial objectives.
+- **As a user**, I want to track my spending and savings progress visually to stay motivated and informed.
+- **As a user**, I want to receive alerts when I'm nearing my budget limits to avoid overspending.
+- **As a user**, I want to link my bank accounts securely to automate transaction tracking and categorization.
+
+### 3. Core Screens
+- **Dashboard Screen**: Display a summary of the user's income, expenses, and savings with progress bars for goals. Key UI elements include a navigation bar, spending pie chart, and goal progress indicators.
+- **Budget Setup Screen**: Allows users to input and manage budget categories. Key UI elements include a form to add/edit categories and sliders to adjust budget allocations.
+- **Expense Tracker Screen**: Enables users to record and view expenses. Key UI elements include a calendar view for expense tracking and a quick-add button for logging transactions.
+- **Saving Goals Screen**: Users can set and track savings targets. Key UI elements include a list of goal cards with progress bars and a form to create new goals.
+
+### 4. Monetization Strategy
+The app will have a hard paywall, offering a 7-day free trial to attract users. After the trial, users will be required to subsc
+
+## Required Features
+1. Auth: register, login, JWT refresh, logout (store tokens in SecureStore)
+2. Full CRUD for core domain entities via REST API with Drizzle + PostgreSQL
+3. Subscription paywall: gate premium features behind RevenueCat entitlement check
+4. Trial management: show paywall after 7-day trial expires
+5. Real-time UI: optimistic updates, loading skeletons, error states
+6. Offline mode: cache last API response in AsyncStorage, show stale banner
+7. Push notifications: request permission on onboarding, send via Expo Push API
+8. App Store compliance: privacy manifest, NSPhotoLibraryUsageDescription, etc.
+
+## Architecture Rules
+- Multi-file project structure: separate screens/, components/, hooks/, api/, db/ folders
+- Backend: Express routes in server/routes.ts, Drizzle schema in shared/schema.ts
+- Frontend: wouter for routing, TanStack Query for data fetching, Zod for validation
+- All API endpoints require JWT auth middleware except /auth/register and /auth/login
+- Use environment variables for all secrets (DATABASE_URL, JWT_SECRET, REVENUECAT_API_KEY)
+- TypeScript strict mode throughout
+- Bundle ID: MUST be "com.atlas.smartbudgetplanner" in app.json and eas.json — exact match required, no changes allowed
