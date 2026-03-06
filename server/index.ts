@@ -69,8 +69,12 @@ app.use((req, res, next) => {
 
   await registerRoutes(httpServer, app);
 
-  const { startScheduler } = await import("./scheduler");
-  startScheduler();
+  if (process.env.NODE_ENV === "production") {
+    const { startScheduler } = await import("./scheduler");
+    startScheduler();
+  } else {
+    console.log("[Scheduler] Development mode — auto-scheduler disabled. Use the UI to run projects manually.");
+  }
 
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
     const status = err.status || err.statusCode || 500;

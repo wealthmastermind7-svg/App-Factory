@@ -5,8 +5,8 @@ import { getEASBuildStatus, triggerEASBuild, triggerAppStoreSubmission, getEASSu
 import { ensureASCApp } from "./integrations/apple-credentials";
 import { publishToSnack } from "./integrations/snack";
 
-let maxParallel = 5;
-let maxPerDay = 12;
+let maxParallel = 1;
+let maxPerDay = 3;
 const DISCOVERY_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const HEALTH_CHECK_INTERVAL_MS = 90 * 1000;
 const STUCK_THRESHOLD_MS = 10 * 60 * 1000;
