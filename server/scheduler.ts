@@ -1,7 +1,7 @@
 import { storage } from "./storage";
 import { runDiscovery, seedKnowledgeWorkIdeas } from "./discovery/scout";
 import { runAgent } from "./agents/engine";
-import { getEASBuildStatus, triggerEASBuild, triggerAppStoreSubmission, getEASSubmissionStatus } from "./integrations/eas";
+import { triggerAppStoreSubmission, getEASSubmissionStatus } from "./integrations/eas";
 import { ensureASCApp } from "./integrations/apple-credentials";
 import { publishToSnack } from "./integrations/snack";
 
@@ -130,92 +130,7 @@ async function runHealthCheck(): Promise<void> {
       }
     }
 
-    // Poll EAS build status for projects in "building" phase
-    const buildingProjects = allProjects.filter(
-      (p) => p.phase === "building" && p.easBuildId && p.status === "active"
-    );
-
-    for (const p of buildingProjects) {
-      try {
-        const buildStatus = await getEASBuildStatus(p.easBuildId!);
-        if (!buildStatus) continue;
-
-        if (buildStatus.status === "FINISHED") {
-          if (p.track === "hero") {
-            // Hero track: trigger App Store submission
-            console.log(`[Scheduler] EAS build FINISHED for hero app "${p.name}" — triggering App Store submission`);
-
-            const ascAppId = await ensureASCApp(p.bundleId, p.name);
-            const buildDir = heroBuildDirs.get(p.id) ?? `/tmp/atlas-builds/${p.id}`;
-
-            if (ascAppId) {
-              const submissionId = await triggerAppStoreSubmission(p.easBuildId!, ascAppId, buildDir);
-
-              if (submissionId) {
-                await storage.updateProject(p.id, {
-                  phase: "submitting",
-                  runStatus: "idle",
-                  easSubmissionId: submissionId,
-                });
-                await storage.createLog({
-                  projectId: p.id,
-                  agent: "Scheduler",
-                  phase: "building",
-                  message: `EAS build finished — App Store submission queued: ${submissionId}`,
-                  level: "success",
-                  output: buildStatus.artifactUrl ? `Build artifact: ${buildStatus.artifactUrl}` : null,
-                });
-                heroBuildDirs.delete(p.id);
-                continue;
-              }
-            }
-
-            // Fallback: can't submit, advance to uploaded anyway
-            console.warn(`[Scheduler] Could not trigger submission for "${p.name}" — advancing to uploaded`);
-            await storage.updateProject(p.id, { phase: "uploaded", runStatus: "idle" });
-            await storage.createLog({
-              projectId: p.id,
-              agent: "Scheduler",
-              phase: "building",
-              message: `EAS build finished — submission step skipped (no ASC App ID or submission failed)`,
-              level: "warn",
-              output: buildStatus.artifactUrl ? `Build artifact: ${buildStatus.artifactUrl}` : null,
-            });
-          } else {
-            // Experiment track: advance directly to uploaded
-            console.log(`[Scheduler] EAS build FINISHED for "${p.name}" — advancing to uploaded`);
-            await storage.updateProject(p.id, { phase: "uploaded", runStatus: "idle" });
-            await storage.createLog({
-              projectId: p.id,
-              agent: "Scheduler",
-              phase: "building",
-              message: `EAS simulator build finished successfully${buildStatus.artifactUrl ? " — artifact ready" : ""}`,
-              level: "success",
-              output: buildStatus.artifactUrl
-                ? `Artifact URL: ${buildStatus.artifactUrl}\nLogs: ${buildStatus.logsUrl ?? "N/A"}`
-                : `Logs: ${buildStatus.logsUrl ?? "N/A"}`,
-            });
-          }
-        } else if (buildStatus.status === "ERRORED" || buildStatus.status === "CANCELLED") {
-          const errMsg = buildStatus.errorMessage ?? "check EAS dashboard for details";
-          console.warn(`[Scheduler] EAS build ${buildStatus.status} for "${p.name}" — ${errMsg}`);
-          await storage.updateProject(p.id, { runStatus: "error", phase: "ready_for_eas", easBuildId: null });
-          await storage.createLog({
-            projectId: p.id,
-            agent: "Scheduler",
-            phase: "building",
-            message: `EAS build ${buildStatus.status.toLowerCase()}: ${errMsg}`,
-            level: "error",
-            output: buildStatus.logsUrl ? `EAS build logs: ${buildStatus.logsUrl}` : null,
-          });
-          heroBuildDirs.delete(p.id);
-        } else {
-          console.log(`[Scheduler] EAS build status for "${p.name}": ${buildStatus.status}`);
-        }
-      } catch (err) {
-        console.error(`[Scheduler] Build status poll error for ${p.name}:`, err);
-      }
-    }
+    // EAS cloud builds are handled externally via Replit — no polling needed
 
     // Poll App Store submission status for hero projects in "submitting" phase
     const submittingProjects = allProjects.filter(

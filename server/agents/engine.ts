@@ -1,6 +1,5 @@
 import { storage } from "../storage";
 import { getAgentPrompt } from "./prompts";
-import { triggerEASBuild } from "../integrations/eas";
 import { publishToSnack } from "../integrations/snack";
 import { generatePremiumAppCode } from "../integrations/app-template";
 import { syncRevenueCatMetrics, createRevenueCatApp } from "../integrations/revenuecat";
@@ -739,22 +738,16 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
           });
         }
 
-        // Trigger native EAS cloud build with the generated app code
-        const { buildId } = await triggerEASBuild(freshProject, appCode);
-        if (buildId) {
-          await storage.updateProject(project.id, { phase: "building", runStatus: "idle" });
-          await storage.createLog({
-            projectId: project.id,
-            agent: "VulcanExpoBuilder",
-            phase: "building",
-            message: `EAS cloud build triggered. Build ID: ${buildId}. Monitoring build progress...`,
-            level: "info",
-            output: null,
-          });
-        } else {
-          // Upload or build creation failed — mark error so scheduler retries
-          await storage.updateProject(project.id, { runStatus: "error" });
-        }
+        // EAS cloud builds are handled externally via Replit — mark project complete
+        await storage.updateProject(project.id, { phase: "uploaded", runStatus: "idle" });
+        await storage.createLog({
+          projectId: project.id,
+          agent: "VulcanExpoBuilder",
+          phase: "uploaded",
+          message: `Pipeline complete — app code generated & Replit prompt ready. Build via Replit Agent to ship to App Store.`,
+          level: "success",
+          output: null,
+        });
       }
     } else if (phase === "marketing") {
       await storage.updateProject(project.id, { runStatus: "idle" });
