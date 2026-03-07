@@ -369,7 +369,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         phase: "aso",
         level: "info",
         message: "Composing screenshots",
-        output: `Composing ${screenshotInputs.length} Stitch mockups into App Store screenshots (1290×2796, iPhone 15 Pro Max)…`,
+        output: `Composing ${screenshotInputs.length} Stitch mockups into App Store screenshots (1242×2688, iPhone 6.5")…`,
       });
 
       const logs = await storage.getLogs(project.id);

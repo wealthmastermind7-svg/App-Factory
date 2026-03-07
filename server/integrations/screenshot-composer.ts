@@ -396,8 +396,8 @@ function buildPhoneFrameSvg(px: number, py: number, pw: number, ph: number): str
 // This is the primary composer for ASC screenshots — shows the actual Stitch
 // mockups exactly as they appear in the Atlas project gallery.
 
-export const STITCH_CANVAS_W = 1290;
-export const STITCH_CANVAS_H = 2796;
+export const STITCH_CANVAS_W = 1242;
+export const STITCH_CANVAS_H = 2688;
 
 function buildStitchFrameSvg(
   cw: number,

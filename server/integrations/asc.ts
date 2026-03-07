@@ -369,7 +369,7 @@ export async function uploadASCScreenshots(
     let screenshotSetId: string | undefined;
     if (existingSetsRes.ok) {
       const setsData = await existingSetsRes.json() as { data: { id: string; attributes: { screenshotDisplayType: string } }[] };
-      const existing = setsData.data?.find((s) => s.attributes.screenshotDisplayType === "APP_IPHONE_67");
+      const existing = setsData.data?.find((s) => s.attributes.screenshotDisplayType === "APP_IPHONE_65");
       screenshotSetId = existing?.id;
     }
 
@@ -379,7 +379,7 @@ export async function uploadASCScreenshots(
         body: JSON.stringify({
           data: {
             type: "appScreenshotSets",
-            attributes: { screenshotDisplayType: "APP_IPHONE_67" },
+            attributes: { screenshotDisplayType: "APP_IPHONE_65" },
             relationships: {
               appStoreVersionLocalization: { data: { type: "appStoreVersionLocalizations", id: enLoc.id } },
             },
