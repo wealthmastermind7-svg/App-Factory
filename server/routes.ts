@@ -711,6 +711,17 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
+  // Seed knowledge-work plugin ideas manually
+  app.post("/api/scheduler/seed-knowledge-work", async (req, res) => {
+    try {
+      const { seedKnowledgeWorkIdeas } = await import("./discovery/scout");
+      const count = await seedKnowledgeWorkIdeas();
+      res.json({ ok: true, seeded: count, message: `Seeded ${count} knowledge-work ideas` });
+    } catch (err) {
+      res.status(500).json({ error: "Failed to seed knowledge-work ideas" });
+    }
+  });
+
   // Create a new project and immediately run the full code-gen pipeline (Gemini → Stitch → Claude → Snack)
   app.post("/api/admin/force-generate", async (req, res) => {
     const { name, category, description, bundleId } = req.body as {

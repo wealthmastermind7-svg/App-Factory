@@ -1,5 +1,5 @@
 import { storage } from "./storage";
-import { runDiscovery } from "./discovery/scout";
+import { runDiscovery, seedKnowledgeWorkIdeas } from "./discovery/scout";
 import { runAgent } from "./agents/engine";
 import { getEASBuildStatus, triggerEASBuild, triggerAppStoreSubmission, getEASSubmissionStatus } from "./integrations/eas";
 import { ensureASCApp } from "./integrations/apple-credentials";
@@ -351,6 +351,12 @@ async function backfillSnackPreviews(): Promise<void> {
 
 export function startScheduler(): void {
   console.log("[Scheduler] Starting Atlas autonomous factory scheduler...");
+
+  setTimeout(() => {
+    seedKnowledgeWorkIdeas().catch((err) =>
+      console.error("[Scheduler] Knowledge-work seed failed:", err)
+    );
+  }, 5_000);
 
   setTimeout(() => {
     backfillSnackPreviews().catch((err) =>
