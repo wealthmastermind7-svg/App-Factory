@@ -10,7 +10,7 @@ import { generateGeminiDesignSpec, parseGeminiSpec } from "./integrations/gemini
 import { getEASBuildStatus } from "./integrations/eas";
 import { syncRevenueCatMetrics, setupRevenueCatCatalog } from "./integrations/revenuecat";
 import { submitForASCReview, setupASCMonetization, uploadASCScreenshots } from "./integrations/asc";
-import { composeScreenshots, type ScreenshotInput } from "./integrations/screenshot-composer";
+import { composeStitchScreenshots, type ScreenshotInput } from "./integrations/screenshot-composer";
 import { generateScreenshotCaptions } from "./integrations/screenshot-captions";
 import { getSchedulerStatus, setMaxPerDay, setMaxParallel } from "./scheduler";
 
@@ -369,7 +369,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         phase: "aso",
         level: "info",
         message: "Composing screenshots",
-        output: `Composing ${screenshotInputs.length} Stitch mockups into App Store screenshots (1290×2796, iPhone 6.7")…`,
+        output: `Composing ${screenshotInputs.length} Stitch mockups into App Store screenshots (1290×2796, iPhone 15 Pro Max)…`,
       });
 
       const logs = await storage.getLogs(project.id);
@@ -392,10 +392,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         appSubtitle,
       );
 
-      const composed = await composeScreenshots(
+      const composed = await composeStitchScreenshots(
         screenshotInputs,
         appTitle,
-        appSubtitle,
         project.category ?? "utilities",
         captions,
       );

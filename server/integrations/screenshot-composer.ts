@@ -391,6 +391,178 @@ function buildPhoneFrameSvg(px: number, py: number, pw: number, ph: number): str
 </svg>`;
 }
 
+// ─── Stitch-first composer (1290×2796, iPhone 15 Pro Max) ────────────────
+// Clean gallery style: gradient bg, large centered phone frame, caption below.
+// This is the primary composer for ASC screenshots — shows the actual Stitch
+// mockups exactly as they appear in the Atlas project gallery.
+
+export const STITCH_CANVAS_W = 1290;
+export const STITCH_CANVAS_H = 2796;
+
+function buildStitchFrameSvg(
+  cw: number,
+  ch: number,
+  px: number,
+  py: number,
+  pw: number,
+  ph: number,
+): string {
+  const rx = Math.round(pw * 0.09);
+  const strokeW = Math.max(6, Math.round(pw * 0.010));
+
+  const diW = Math.round(pw * 0.28);
+  const diH = Math.round(pw * 0.038);
+  const diRx = Math.round(diH / 2);
+  const diX = px + Math.round((pw - diW) / 2);
+  const diY = py + Math.round(pw * 0.042);
+
+  const hiW = Math.round(pw * 0.28);
+  const hiH = Math.max(4, Math.round(pw * 0.006));
+  const hiRx = Math.round(hiH / 2);
+  const hiX = px + Math.round((pw - hiW) / 2);
+  const hiY = py + ph - Math.round(ph * 0.020) - hiH;
+
+  const innerInset = strokeW + 2;
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${cw}" height="${ch}">
+  <rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="${rx}" ry="${rx}"
+        fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="${strokeW}"/>
+  <rect x="${px + innerInset}" y="${py + innerInset}" width="${pw - innerInset * 2}" height="${ph - innerInset * 2}"
+        rx="${Math.max(0, rx - innerInset)}" ry="${Math.max(0, rx - innerInset)}"
+        fill="none" stroke="rgba(0,0,0,0.40)" stroke-width="${Math.max(3, strokeW - 2)}"/>
+  <rect x="${diX}" y="${diY}" width="${diW}" height="${diH}" rx="${diRx}" ry="${diRx}"
+        fill="black"/>
+  <rect x="${hiX}" y="${hiY}" width="${hiW}" height="${hiH}" rx="${hiRx}" ry="${hiRx}"
+        fill="rgba(255,255,255,0.50)"/>
+</svg>`;
+}
+
+function buildStitchBackgroundSvg(
+  cw: number,
+  ch: number,
+  p: Palette,
+  caption: string,
+  captionAreaY: number,
+): string {
+  const lines = wrapText(caption, 26);
+  const fontSize = 52;
+  const lineH = fontSize * 1.25;
+  const totalTextH = lines.length * lineH;
+  const textY = captionAreaY + Math.round((ch - captionAreaY - totalTextH) / 2) + fontSize;
+
+  const textSvg = lines
+    .map((line, i) => `<text x="${cw / 2}" y="${textY + i * lineH}" font-size="${fontSize}" font-weight="700" fill="rgba(255,255,255,0.95)" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="-0.5">${esc(line)}</text>`)
+    .join("\n  ");
+
+  const dividerY = captionAreaY + 20;
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${cw}" height="${ch}">
+  <defs>
+    <linearGradient id="bgG" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${p.primary}"/>
+      <stop offset="100%" stop-color="${p.secondary}"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="45%" r="42%">
+      <stop offset="0%" stop-color="${hexAlpha(p.accent, 0.20)}"/>
+      <stop offset="100%" stop-color="transparent"/>
+    </radialGradient>
+  </defs>
+  <rect width="${cw}" height="${ch}" fill="url(#bgG)"/>
+  <rect width="${cw}" height="${ch}" fill="url(#glow)"/>
+  <line x1="${Math.round(cw * 0.1)}" y1="${dividerY}" x2="${Math.round(cw * 0.9)}" y2="${dividerY}" stroke="rgba(255,255,255,0.18)" stroke-width="1"/>
+  ${textSvg}
+</svg>`;
+}
+
+export async function composeStitchScreenshots(
+  screenshots: ScreenshotInput[],
+  appTitle: string,
+  category: string,
+  captions?: string[],
+): Promise<ComposedScreenshot[]> {
+  const palette = getPalette(category);
+  const CW = STITCH_CANVAS_W;
+  const CH = STITCH_CANVAS_H;
+
+  // Phone region: horizontally centered, top padding ~3.5%, height ~82% of canvas
+  const hPad = Math.round(CW * 0.065);
+  const phoneW = CW - hPad * 2;
+  const phoneH = Math.round(phoneW / 0.462);
+  const phoneX = hPad;
+  const topPad = Math.round(CH * 0.035);
+  const phoneY = topPad;
+
+  const captionAreaY = phoneY + phoneH + 20;
+
+  const results: ComposedScreenshot[] = [];
+
+  for (let i = 0; i < Math.min(screenshots.length, 10); i++) {
+    const { url, title } = screenshots[i];
+    try {
+      const captionText = captions?.[i] ?? title;
+      const caption = i === 0 ? appTitle : captionText;
+
+      const bgSvg = buildStitchBackgroundSvg(CW, CH, palette, caption, captionAreaY);
+      const bgBuf = await sharp(Buffer.from(bgSvg)).png().toBuffer();
+
+      const bg = hexToRgb(palette.primary);
+      const baseCanvas = sharp({
+        create: { width: CW, height: CH, channels: 4, background: { r: bg.r, g: bg.g, b: bg.b, alpha: 1 } },
+      });
+
+      const layers: sharp.OverlayOptions[] = [{ input: bgBuf, left: 0, top: 0 }];
+
+      // Place Stitch mockup inside the phone screen area (inset for bezel)
+      const bezelInset = Math.round(phoneW * 0.012);
+      const screenX = phoneX + bezelInset;
+      const screenY = phoneY + bezelInset;
+      const screenW = phoneW - bezelInset * 2;
+      const screenH = phoneH - bezelInset * 2;
+
+      const mockupRaw = await fetchImageBuffer(url);
+      if (mockupRaw) {
+        const resized = await sharp(mockupRaw)
+          .resize(screenW, screenH, {
+            fit: "cover",
+            position: "top",
+          })
+          .png()
+          .toBuffer();
+
+        // Clip to rounded rect matching the phone's inner radius
+        const innerRx = Math.max(0, Math.round(phoneW * 0.09) - bezelInset);
+        const clipMask = Buffer.from(
+          `<svg xmlns="http://www.w3.org/2000/svg" width="${screenW}" height="${screenH}">
+            <rect width="${screenW}" height="${screenH}" rx="${innerRx}" ry="${innerRx}" fill="white"/>
+          </svg>`
+        );
+        const clipped = await sharp(resized)
+          .composite([{ input: clipMask, blend: "dest-in" }])
+          .png()
+          .toBuffer();
+
+        layers.push({ input: clipped, left: screenX, top: screenY });
+      }
+
+      // iPhone bezel frame on top
+      const frameSvg = buildStitchFrameSvg(CW, CH, phoneX, phoneY, phoneW, phoneH);
+      const frameBuf = await sharp(Buffer.from(frameSvg)).png().toBuffer();
+      layers.push({ input: frameBuf, left: 0, top: 0 });
+
+      const pngBuf = await baseCanvas.composite(layers).png({ compressionLevel: 6 }).toBuffer();
+      const md5 = createHash("md5").update(pngBuf).digest("hex");
+      const fileName = `stitch-screenshot-${i + 1}-${Date.now()}.png`;
+
+      results.push({ buffer: pngBuf, md5, fileName, fileSize: pngBuf.length });
+      console.log(`[ScreenshotComposer] Stitch screenshot ${i + 1} ("${caption.slice(0, 24)}"): ${Math.round(pngBuf.length / 1024)}KB`);
+    } catch (err) {
+      console.error(`[ScreenshotComposer] Stitch screenshot ${i + 1} failed:`, err);
+    }
+  }
+
+  return results;
+}
+
 // ─── Main composer ───────────────────────────────────────────────────────
 
 export async function composeScreenshots(
