@@ -389,7 +389,7 @@ ${staticBlueprint}`;
         title: s.title,
         section: s.section as "onboarding" | "main",
         screenshotUrl: s.url,
-        htmlCode: "",
+        htmlCode: (s as any).html ?? "",
       }));
     } else if (stitchInProgress.has(project.id)) {
       // Guard 2: another concurrent run is already calling Stitch for this project — skip to avoid double billing
@@ -412,9 +412,9 @@ ${staticBlueprint}`;
       // Only write back to DB if we just generated fresh screenshots (not reused ones)
       if (existingScreenshots.length === 0) {
         try {
-          const screenshots = stitchScreens.map(s => ({ url: s.screenshotUrl, title: s.title, section: s.section }));
+          const screenshots = stitchScreens.map(s => ({ url: s.screenshotUrl, title: s.title, section: s.section, html: s.htmlCode ?? "" }));
           await storage.updateProject(project.id, { stitchScreenshots: JSON.stringify(screenshots) });
-          console.log(`[Engine] Stored ${screenshots.length} screenshot URLs for "${project.name}"`);
+          console.log(`[Engine] Stored ${screenshots.length} screenshot URLs + HTML for "${project.name}"`);
         } catch (ssErr) {
           console.warn(`[Engine] Screenshot storage failed for "${project.name}": ${ssErr}`);
         }

@@ -20,7 +20,7 @@ import { PHASES } from "@shared/schema";
 import {
   ArrowLeft, Skull, Star, Users, TrendingUp,
   DollarSign, Shield, Upload, ChevronRight, Package, Trash2,
-  Loader2, RefreshCw, ChevronDown, ChevronUp, Zap, ExternalLink, Copy, ImageIcon
+  Loader2, RefreshCw, ChevronDown, ChevronUp, Zap, ExternalLink, Copy, ImageIcon, Code, Download
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
@@ -592,13 +592,62 @@ export default function ProjectDetail() {
 
         <div className="space-y-4 lg:col-span-2">
           {(() => {
-            let screenshots: { url: string; title: string; section: string }[] = [];
+            let screenshots: { url: string; title: string; section: string; html?: string }[] = [];
             try { screenshots = JSON.parse((project as any).stitchScreenshots ?? "[]"); } catch {}
             if (screenshots.length === 0) return null;
             const onboardingShots = screenshots.filter(s => s.section === "onboarding");
             const mainShots = screenshots.filter(s => s.section === "main");
             const showLabels = onboardingShots.length > 0 && mainShots.length > 0;
             const isGeminiFallback = screenshots.some(s => s.url?.startsWith("data:"));
+
+            const downloadPng = async (url: string, title: string) => {
+              try {
+                const res = await fetch(url);
+                const blob = await res.blob();
+                const a = document.createElement("a");
+                a.href = URL.createObjectURL(blob);
+                a.download = `${title.replace(/[^a-z0-9]/gi, "_")}.png`;
+                a.click();
+                URL.revokeObjectURL(a.href);
+              } catch {
+                window.open(url, "_blank");
+              }
+            };
+
+            const ScreenCard = ({ s, testId }: { s: typeof screenshots[0]; testId: string }) => (
+              <div className="flex-shrink-0 flex flex-col items-center gap-1" data-testid={testId}>
+                <div className="relative w-[100px] h-[185px] rounded-[18px] border-2 border-border overflow-hidden bg-muted group">
+                  <img src={s.url} alt={s.title} className="w-full h-full object-cover" loading="lazy" />
+                  <div className="absolute top-1 right-1 flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    {s.html && (
+                      <button
+                        data-testid={`${testId}-copy-html`}
+                        title="Copy HTML code"
+                        className="w-6 h-6 rounded-md bg-black/70 hover:bg-black/90 flex items-center justify-center"
+                        onClick={() => {
+                          navigator.clipboard.writeText(s.html!);
+                          toast({ title: "HTML copied", description: `${s.title} code copied to clipboard.` });
+                        }}
+                      >
+                        <Code className="h-3 w-3 text-white" />
+                      </button>
+                    )}
+                    {s.url && !s.url.startsWith("data:") && (
+                      <button
+                        data-testid={`${testId}-download-png`}
+                        title="Download PNG"
+                        className="w-6 h-6 rounded-md bg-black/70 hover:bg-black/90 flex items-center justify-center"
+                        onClick={() => downloadPng(s.url, s.title)}
+                      >
+                        <Download className="h-3 w-3 text-white" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <p className="text-[9px] text-muted-foreground truncate w-[100px] text-center">{s.title}</p>
+              </div>
+            );
+
             return (
               <Card data-testid="card-mockup-gallery">
                 <CardHeader className="px-4 pt-4 pb-2">
@@ -628,12 +677,7 @@ export default function ProjectDetail() {
                       </div>
                       <div className="flex gap-2 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden" style={{ scrollbarWidth: "none" }}>
                         {onboardingShots.map((s, i) => (
-                          <div key={i} className="flex-shrink-0 flex flex-col items-center gap-1" data-testid={`mockup-onboarding-${i}`}>
-                            <div className="w-[100px] h-[185px] rounded-[18px] border-2 border-border overflow-hidden bg-muted">
-                              <img src={s.url} alt={s.title} className="w-full h-full object-cover" loading="lazy" />
-                            </div>
-                            <p className="text-[9px] text-muted-foreground truncate w-[100px] text-center">{s.title}</p>
-                          </div>
+                          <ScreenCard key={i} s={s} testId={`mockup-onboarding-${i}`} />
                         ))}
                       </div>
                     </div>
@@ -646,12 +690,7 @@ export default function ProjectDetail() {
                       </div>
                       <div className="flex gap-2 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden" style={{ scrollbarWidth: "none" }}>
                         {mainShots.map((s, i) => (
-                          <div key={i} className="flex-shrink-0 flex flex-col items-center gap-1" data-testid={`mockup-main-${i}`}>
-                            <div className="w-[100px] h-[185px] rounded-[18px] border-2 border-border overflow-hidden bg-muted">
-                              <img src={s.url} alt={s.title} className="w-full h-full object-cover" loading="lazy" />
-                            </div>
-                            <p className="text-[9px] text-muted-foreground truncate w-[100px] text-center">{s.title}</p>
-                          </div>
+                          <ScreenCard key={i} s={s} testId={`mockup-main-${i}`} />
                         ))}
                       </div>
                     </div>
@@ -659,12 +698,7 @@ export default function ProjectDetail() {
                   {!showLabels && (
                     <div className="flex gap-2 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden" style={{ scrollbarWidth: "none" }}>
                       {screenshots.map((s, i) => (
-                        <div key={i} className="flex-shrink-0 flex flex-col items-center gap-1" data-testid={`mockup-screen-${i}`}>
-                          <div className="w-[100px] h-[185px] rounded-[18px] border-2 border-border overflow-hidden bg-muted">
-                            <img src={s.url} alt={s.title} className="w-full h-full object-cover" loading="lazy" />
-                          </div>
-                          <p className="text-[9px] text-muted-foreground truncate w-[100px] text-center">{s.title}</p>
-                        </div>
+                        <ScreenCard key={i} s={s} testId={`mockup-screen-${i}`} />
                       ))}
                     </div>
                   )}
@@ -684,40 +718,23 @@ export default function ProjectDetail() {
             </CardHeader>
             <CardContent className="px-4 pb-4 pt-0 space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Open Replit Agent with a pre-loaded prompt that builds a complete production app — PostgreSQL database, JWT auth, Express API &amp; RevenueCat subscriptions.
+                Copy the pre-loaded prompt below and paste it directly into Replit Agent to build a complete production app — PostgreSQL database, JWT auth, Express API &amp; RevenueCat subscriptions.
               </p>
-              {(project as any).replitLink ? (
+              {(project as any).replitPrompt ? (
                 <>
-                  <a
-                    href={(project as any).replitLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-testid="link-replit-agent"
-                    className="block"
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="gap-1.5 w-full text-xs"
+                    data-testid="button-copy-replit-prompt"
+                    onClick={() => {
+                      navigator.clipboard.writeText((project as any).replitPrompt);
+                      toast({ title: "Prompt copied", description: "Paste it into Replit Agent's prompt box to build your app." });
+                    }}
                   >
-                    <Button
-                      size="sm"
-                      className="gap-1.5 w-full text-xs bg-[#F26207] hover:bg-[#F26207]/90 text-white border-0"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      Open in Replit Agent →
-                    </Button>
-                  </a>
-                  {(project as any).replitPrompt && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="gap-1.5 w-full text-xs"
-                      data-testid="button-copy-replit-prompt"
-                      onClick={() => {
-                        navigator.clipboard.writeText((project as any).replitPrompt);
-                        toast({ title: "Prompt copied", description: "Paste it into Replit's prompt box to build your app." });
-                      }}
-                    >
-                      <Copy className="h-3 w-3" />
-                      Copy prompt to clipboard
-                    </Button>
-                  )}
+                    <Copy className="h-3 w-3" />
+                    Copy prompt to clipboard
+                  </Button>
                   <p className="text-[10px] text-muted-foreground text-center">
                     New to Replit?{" "}
                     <a
@@ -735,7 +752,7 @@ export default function ProjectDetail() {
                 <div className="flex items-center gap-2 py-2 px-3 rounded-md bg-muted/40 border border-border">
                   <Loader2 className="h-3.5 w-3.5 text-muted-foreground/60 shrink-0" />
                   <p className="text-[11px] text-muted-foreground">
-                    Replit link generates automatically once this app reaches the build phase
+                    Replit prompt generates automatically once this app reaches the build phase
                   </p>
                 </div>
               )}
