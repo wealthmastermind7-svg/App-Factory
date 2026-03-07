@@ -20,6 +20,8 @@ const MOONSHOT_KEY = process.env.MOONSHOT_API_KEY;
 
 const MAX_PARALLEL = 5;
 
+const stitchInProgress = new Set<string>();
+
 const agentForPhase: Record<string, string> = {
   research: "OrionResearch",
   validation: "VegaValidation",
@@ -371,21 +373,51 @@ ${staticBlueprint}`;
 
     console.log(`[Engine] Onboarding screens: ${onboardingScreens.length} for "${project.name}"`);
 
-    stitchScreens = await generateStitchScreens(project.name, geminiSpec, tabs, onboardingScreens);
+    // Guard 1: reuse existing Stitch screenshots if already stored — never call Stitch twice for the same project
+    const freshProject = await storage.getProjectById(project.id);
+    let existingScreenshots: { url: string; title: string; section: string }[] = [];
+    try {
+      if (freshProject?.stitchScreenshots) {
+        const parsed = JSON.parse(freshProject.stitchScreenshots as string);
+        if (Array.isArray(parsed) && parsed.length > 0) existingScreenshots = parsed;
+      }
+    } catch { /* malformed JSON — treat as empty */ }
+
+    if (existingScreenshots.length > 0) {
+      console.log(`[Engine] Reusing ${existingScreenshots.length} existing Stitch screenshots for "${project.name}" — skipping API call`);
+      stitchScreens = existingScreenshots.map(s => ({
+        title: s.title,
+        section: s.section as "onboarding" | "main",
+        screenshotUrl: s.url,
+        htmlCode: "",
+      }));
+    } else if (stitchInProgress.has(project.id)) {
+      // Guard 2: another concurrent run is already calling Stitch for this project — skip to avoid double billing
+      console.warn(`[Engine] Stitch already in progress for "${project.name}" (id=${project.id}) — skipping concurrent call`);
+    } else {
+      stitchInProgress.add(project.id);
+      try {
+        stitchScreens = await generateStitchScreens(project.name, geminiSpec, tabs, onboardingScreens);
+      } finally {
+        stitchInProgress.delete(project.id);
+      }
+    }
 
     if (stitchScreens.length > 0) {
       const withCode = stitchScreens.filter(s => s.htmlCode).length;
       const onboardDone = stitchScreens.filter(s => s.section === "onboarding").length;
       const mainDone = stitchScreens.filter(s => s.section === "main").length;
-      console.log(`[Engine] Stitch generated ${stitchScreens.length} screens (${onboardDone} onboarding + ${mainDone} main, ${withCode} with HTML) for "${project.name}"`);
+      console.log(`[Engine] Stitch screens ready: ${stitchScreens.length} (${onboardDone} onboarding + ${mainDone} main, ${withCode} with HTML) for "${project.name}"`);
 
-      // Store screenshot URLs in DB for UI display
-      try {
-        const screenshots = stitchScreens.map(s => ({ url: s.screenshotUrl, title: s.title, section: s.section }));
-        await storage.updateProject(project.id, { stitchScreenshots: JSON.stringify(screenshots) });
-        console.log(`[Engine] Stored ${screenshots.length} screenshot URLs for "${project.name}"`);
-      } catch (ssErr) {
-        console.warn(`[Engine] Screenshot storage failed for "${project.name}": ${ssErr}`);
+      // Only write back to DB if we just generated fresh screenshots (not reused ones)
+      if (existingScreenshots.length === 0) {
+        try {
+          const screenshots = stitchScreens.map(s => ({ url: s.screenshotUrl, title: s.title, section: s.section }));
+          await storage.updateProject(project.id, { stitchScreenshots: JSON.stringify(screenshots) });
+          console.log(`[Engine] Stored ${screenshots.length} screenshot URLs for "${project.name}"`);
+        } catch (ssErr) {
+          console.warn(`[Engine] Screenshot storage failed for "${project.name}": ${ssErr}`);
+        }
       }
 
       // Generate Replit Agent link for full production build (with DB, auth, real backend)
