@@ -1,39 +1,99 @@
 import type { Project } from "@shared/schema";
 import { storage } from "../storage";
 
-const RC_API_V1 = "https://api.revenuecat.com/v1";
 const RC_API_V2 = "https://api.revenuecat.com/v2";
 const RC_KEY = process.env.REVENUECAT_API_KEY;
 
-// Cache the project ID so we don't look it up on every call
-let cachedProjectId: string | null = null;
+// Cache per-app RC project IDs so we avoid repeated list lookups
+const projectIdCache = new Map<string, string>();
 
-async function getRCProjectId(): Promise<string | null> {
-  if (cachedProjectId) return cachedProjectId;
+async function rcFetch(path: string, options: RequestInit = {}) {
+  return fetch(`${RC_API_V2}${path}`, {
+    ...options,
+    headers: {
+      Authorization: `Bearer ${RC_KEY}`,
+      "Content-Type": "application/json",
+      ...(options.headers ?? {}),
+    },
+  });
+}
+
+/**
+ * Finds or creates a dedicated RevenueCat project for a single Atlas app.
+ * Each app gets its own RC project so analytics, entitlements, and offerings
+ * are cleanly scoped per app in the RevenueCat dashboard.
+ */
+async function getOrCreateRCProjectForApp(project: Project): Promise<string | null> {
+  if (!RC_KEY) return null;
+
+  // Return from cache if we have it
+  const cached = projectIdCache.get(project.id);
+  if (cached) return cached;
+
+  const projectName = project.name;
 
   try {
-    const response = await fetch(`${RC_API_V2}/projects`, {
-      headers: {
-        Authorization: `Bearer ${RC_KEY}`,
-        "Content-Type": "application/json",
-      },
-    });
-
-    if (!response.ok) {
-      const err = await response.text();
-      console.error(`[RevenueCat] Failed to list projects: ${response.status} ${err}`);
+    // List all existing RC projects and look for a matching one
+    const listRes = await rcFetch("/projects?limit=100");
+    if (!listRes.ok) {
+      const err = await listRes.text();
+      console.error(`[RevenueCat] Failed to list projects: ${listRes.status} ${err}`);
       return null;
     }
 
-    const data = await response.json() as { items?: { id: string; name: string }[] };
-    const projectId = data.items?.[0]?.id ?? null;
-    if (projectId) {
-      cachedProjectId = projectId;
-      console.log(`[RevenueCat] Using project ID: ${projectId}`);
+    const listData = await listRes.json() as { items?: { id: string; name: string }[] };
+    const existing = listData.items?.find((p) => p.name === projectName);
+    if (existing) {
+      projectIdCache.set(project.id, existing.id);
+      console.log(`[RevenueCat] Found existing RC project "${projectName}": ${existing.id}`);
+      return existing.id;
     }
-    return projectId;
+
+    // Create a new project for this app
+    const createRes = await rcFetch("/projects", {
+      method: "POST",
+      body: JSON.stringify({ name: projectName }),
+    });
+
+    if (createRes.ok) {
+      const d = await createRes.json() as { id: string; name: string };
+      projectIdCache.set(project.id, d.id);
+      console.log(`[RevenueCat] Created new RC project "${projectName}": ${d.id}`);
+      return d.id;
+    }
+
+    // If 409 conflict, the project was just created by a concurrent call — re-fetch
+    if (createRes.status === 409) {
+      const refetchRes = await rcFetch("/projects?limit=100");
+      if (refetchRes.ok) {
+        const refetchData = await refetchRes.json() as { items?: { id: string; name: string }[] };
+        const found = refetchData.items?.find((p) => p.name === projectName);
+        if (found) {
+          projectIdCache.set(project.id, found.id);
+          return found.id;
+        }
+      }
+    }
+
+    const err = await createRes.text();
+    console.error(`[RevenueCat] Create project failed: ${createRes.status} ${err}`);
+    return null;
   } catch (err) {
-    console.error("[RevenueCat] getRCProjectId error:", err);
+    console.error("[RevenueCat] getOrCreateRCProjectForApp error:", err);
+    return null;
+  }
+}
+
+async function getRCAppId(projectId: string, bundleId: string): Promise<string | null> {
+  try {
+    const res = await rcFetch(`/projects/${projectId}/apps?limit=100`);
+    if (!res.ok) return null;
+    const data = await res.json() as { items?: { id: string; bundle_id?: string; app_store?: { bundle_id: string } }[] };
+    const app = data.items?.find(
+      (a) => a.bundle_id === bundleId || a.app_store?.bundle_id === bundleId
+    );
+    return app?.id ?? null;
+  } catch {
     return null;
   }
 }
@@ -49,19 +109,13 @@ export async function syncRevenueCatMetrics(project: Project): Promise<{
   }
 
   try {
-    const projectId = await getRCProjectId();
+    const projectId = await getOrCreateRCProjectForApp(project);
     if (!projectId) {
-      console.warn("[RevenueCat] No project found — make sure REVENUECAT_API_KEY is a valid secret key");
+      console.warn(`[RevenueCat] No RC project for "${project.name}"`);
       return null;
     }
 
-    // Fetch overview metrics for the project
-    const response = await fetch(`${RC_API_V2}/projects/${projectId}/metrics/overview`, {
-      headers: {
-        Authorization: `Bearer ${RC_KEY}`,
-        "Content-Type": "application/json",
-      },
-    });
+    const response = await rcFetch(`/projects/${projectId}/metrics/overview`);
 
     if (!response.ok) {
       const err = await response.text();
@@ -70,14 +124,9 @@ export async function syncRevenueCatMetrics(project: Project): Promise<{
     }
 
     const data = await response.json() as {
-      metrics?: {
-        id: string;
-        value: number;
-        period?: string;
-      }[];
+      metrics?: { id: string; value: number; period?: string }[];
     };
 
-    // Extract specific metric values from the overview response
     const metricsMap: Record<string, number> = {};
     for (const m of data.metrics ?? []) {
       metricsMap[m.id] = m.value ?? 0;
@@ -107,28 +156,40 @@ export async function syncRevenueCatMetrics(project: Project): Promise<{
   }
 }
 
-async function rcFetch(path: string, options: RequestInit = {}) {
-  return fetch(`${RC_API_V2}${path}`, {
-    ...options,
-    headers: {
-      Authorization: `Bearer ${RC_KEY}`,
-      "Content-Type": "application/json",
-      ...(options.headers ?? {}),
-    },
-  });
-}
+export async function createRevenueCatApp(project: Project): Promise<boolean> {
+  if (!RC_KEY) return false;
 
-async function getRCAppId(projectId: string, bundleId: string): Promise<string | null> {
   try {
-    const res = await rcFetch(`/projects/${projectId}/apps?limit=100`);
-    if (!res.ok) return null;
-    const data = await res.json() as { items?: { id: string; bundle_id?: string; app_store?: { bundle_id: string } }[] };
-    const app = data.items?.find(
-      (a) => a.bundle_id === bundleId || a.app_store?.bundle_id === bundleId
-    );
-    return app?.id ?? null;
-  } catch {
-    return null;
+    const projectId = await getOrCreateRCProjectForApp(project);
+    if (!projectId) return false;
+
+    const bundleId = (project as any).ascBundleId ?? project.bundleId;
+
+    const response = await rcFetch(`/projects/${projectId}/apps`, {
+      method: "POST",
+      body: JSON.stringify({
+        name: project.name,
+        type: "app_store",
+        app_store: { bundle_id: bundleId },
+      }),
+    });
+
+    if (!response.ok) {
+      // 422 = already exists — fine
+      if (response.status === 422) {
+        console.log(`[RevenueCat] App "${project.name}" already registered in its RC project`);
+        return true;
+      }
+      const err = await response.text();
+      console.error(`[RevenueCat] Create app failed: ${response.status} ${err}`);
+      return false;
+    }
+
+    console.log(`[RevenueCat] Registered app "${project.name}" (${bundleId}) in its own RC project`);
+    return true;
+  } catch (err) {
+    console.error("[RevenueCat] createRevenueCatApp error:", err);
+    return false;
   }
 }
 
@@ -148,13 +209,15 @@ export async function setupRevenueCatCatalog(
   }
 
   try {
-    const projectId = await getRCProjectId();
-    if (!projectId) return { ok: false, message: "RevenueCat project not found" };
+    // Ensure this app has its own RC project
+    const projectId = await getOrCreateRCProjectForApp(project);
+    if (!projectId) return { ok: false, message: "Could not create RevenueCat project for this app" };
 
-    // ── Step 1: Ensure app is registered ───────────────────────────────────
+    // ── Step 1: Ensure app is registered in its RC project ─────────────────
     await createRevenueCatApp(project);
-    const appId = await getRCAppId(projectId, (project as any).ascBundleId ?? project.bundleId);
-    console.log(`[RevenueCat] App ID: ${appId}`);
+    const bundleId = (project as any).ascBundleId ?? project.bundleId;
+    const appId = await getRCAppId(projectId, bundleId);
+    console.log(`[RevenueCat] App ID for "${project.name}": ${appId}`);
 
     // ── Step 2: Create or find entitlement "premium" ────────────────────────
     let entitlementId: string | undefined;
@@ -174,7 +237,6 @@ export async function setupRevenueCatCatalog(
           const d = await createEntRes.json() as { id: string };
           entitlementId = d.id;
         }
-        // if 409, re-fetch to get the ID
         if (!entitlementId) {
           const refetch = await rcFetch(`/projects/${projectId}/entitlements?limit=100`);
           if (refetch.ok) {
@@ -187,11 +249,10 @@ export async function setupRevenueCatCatalog(
         console.error(`[RevenueCat] Create entitlement failed: ${createEntRes.status} ${err}`);
       }
     }
-    console.log(`[RevenueCat] Entitlement "premium": ${entitlementId}`);
+    console.log(`[RevenueCat] Entitlement "premium" for "${project.name}": ${entitlementId}`);
 
     // ── Step 3: Create products ────────────────────────────────────────────
-    async function ensureProduct(storeId: string, duration: "monthly" | "annual"): Promise<string | undefined> {
-      // Find existing product
+    async function ensureProduct(storeId: string): Promise<string | undefined> {
       const listRes = await rcFetch(`/projects/${projectId}/products?limit=200`);
       if (listRes.ok) {
         const listData = await listRes.json() as { items?: { id: string; store_identifier: string }[] };
@@ -216,8 +277,8 @@ export async function setupRevenueCatCatalog(
       return undefined;
     }
 
-    const monthlyRcProductId = await ensureProduct(monthlyProductId, "monthly");
-    const annualRcProductId = await ensureProduct(annualProductId, "annual");
+    const monthlyRcProductId = await ensureProduct(monthlyProductId);
+    const annualRcProductId = await ensureProduct(annualProductId);
     console.log(`[RevenueCat] Products: monthly=${monthlyRcProductId}, annual=${annualRcProductId}`);
 
     // ── Step 4: Attach products to entitlement ─────────────────────────────
@@ -230,37 +291,27 @@ export async function setupRevenueCatCatalog(
       }
     }
 
-    // ── Step 5: Create or find per-app offering (slug-based) ─────────────
-    // Each app gets its own offering so paywalls can be independently configured
-    // in the RevenueCat dashboard without affecting other apps.
-    const offeringKey = project.slug.toLowerCase().replace(/[^a-z0-9]/g, "_");
+    // ── Step 5: Create a default offering with the standard key ───────────
+    // Within each per-app RC project, use "default" as the offering key
+    // so the mobile SDK's `Purchases.shared.offerings()` works out of the box.
+    const offeringKey = "default";
     let offeringId: string | undefined;
 
     const offRes = await rcFetch(`/projects/${projectId}/offerings?limit=200`);
     if (offRes.ok) {
       const offData = await offRes.json() as { items?: { id: string; lookup_key: string }[] };
-      const allOfferings = offData.items ?? [];
-      offeringId = allOfferings.find((o) => o.lookup_key === offeringKey)?.id;
-
-      // Also ensure a project-level "default" offering exists as a fallback
-      if (!allOfferings.find((o) => o.lookup_key === "default")) {
-        await rcFetch(`/projects/${projectId}/offerings`, {
-          method: "POST",
-          body: JSON.stringify({ lookup_key: "default", display_name: "Default Offering" }),
-        });
-      }
+      offeringId = offData.items?.find((o) => o.lookup_key === offeringKey)?.id;
     }
 
     if (!offeringId) {
       const createOffRes = await rcFetch(`/projects/${projectId}/offerings`, {
         method: "POST",
-        body: JSON.stringify({ lookup_key: offeringKey, display_name: project.name }),
+        body: JSON.stringify({ lookup_key: offeringKey, display_name: `${project.name} — Default` }),
       });
       if (createOffRes.ok) {
         const d = await createOffRes.json() as { id: string };
         offeringId = d.id;
       } else if (createOffRes.status === 409) {
-        // Already exists — re-fetch
         const refetch = await rcFetch(`/projects/${projectId}/offerings?limit=200`);
         if (refetch.ok) {
           const d = await refetch.json() as { items?: { id: string; lookup_key: string }[] };
@@ -268,10 +319,10 @@ export async function setupRevenueCatCatalog(
         }
       } else {
         const err = await createOffRes.text();
-        console.warn(`[RevenueCat] Create per-app offering failed: ${createOffRes.status} ${err}`);
+        console.warn(`[RevenueCat] Create offering failed: ${createOffRes.status} ${err}`);
       }
     }
-    console.log(`[RevenueCat] Per-app offering "${offeringKey}": ${offeringId}`);
+    console.log(`[RevenueCat] Offering "${offeringKey}" for "${project.name}": ${offeringId}`);
 
     // ── Step 6: Create packages within the offering ────────────────────────
     if (offeringId) {
@@ -295,7 +346,6 @@ export async function setupRevenueCatCatalog(
           return undefined;
         }
         const d = await createRes.json() as { id: string };
-        // Attach product to package
         if (rcProdId) {
           await rcFetch(`/projects/${projectId}/offerings/${offeringId}/packages/${d.id}/products`, {
             method: "POST",
@@ -309,55 +359,16 @@ export async function setupRevenueCatCatalog(
       await ensurePackage("$rc_annual", "Annual", annualRcProductId);
     }
 
-    console.log(`[RevenueCat] Catalog setup complete for ${project.name} (offering: ${offeringKey})`);
+    console.log(`[RevenueCat] Catalog setup complete — standalone project for "${project.name}"`);
     return {
       ok: true,
       entitlementId,
       offeringId,
       offeringKey,
-      message: `RevenueCat catalog configured — per-app offering: ${offeringKey}`,
+      message: `RevenueCat project created for "${project.name}" — default offering configured`,
     };
   } catch (err) {
     console.error("[RevenueCat] setupRevenueCatCatalog error:", err);
     return { ok: false, message: `RevenueCat error: ${String(err)}` };
-  }
-}
-
-export async function createRevenueCatApp(project: Project): Promise<boolean> {
-  if (!RC_KEY) return false;
-
-  try {
-    const projectId = await getRCProjectId();
-    if (!projectId) return false;
-
-    const response = await fetch(`${RC_API_V2}/projects/${projectId}/apps`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${RC_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        name: project.name,
-        type: "app_store",
-        app_store: { bundle_id: project.bundleId },
-      }),
-    });
-
-    if (!response.ok) {
-      const err = await response.text();
-      // 422 = already exists — that's fine
-      if (response.status === 422) {
-        console.log(`[RevenueCat] App "${project.name}" already registered`);
-        return true;
-      }
-      console.error(`[RevenueCat] Create app failed: ${response.status} ${err}`);
-      return false;
-    }
-
-    console.log(`[RevenueCat] Registered app "${project.name}" (${project.bundleId})`);
-    return true;
-  } catch (err) {
-    console.error("[RevenueCat] createRevenueCatApp error:", err);
-    return false;
   }
 }
