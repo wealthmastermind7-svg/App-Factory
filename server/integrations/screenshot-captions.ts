@@ -39,6 +39,81 @@ function fallbackCaption(rawTitle: string, index: number, category: string, appN
   return combined.length <= 28 ? combined : combined.slice(0, 28);
 }
 
+export interface ScreenshotInput {
+  url: string;
+  title: string;
+  section?: string;
+  html?: string;
+}
+
+export async function selectScreensForMarketing(
+  screens: ScreenshotInput[],
+  appName: string,
+  description: string,
+  category: string,
+): Promise<ScreenshotInput[]> {
+  if (screens.length <= 10) {
+    console.log(`[ScreenSelector] Only ${screens.length} screens — skipping selection`);
+    return screens;
+  }
+
+  const screenList = screens.map((s, i) =>
+    `${i}. ${s.title}${s.section ? ` (${s.section})` : ""}`
+  ).join("\n");
+
+  const prompt = `You are an App Store conversion expert. Select the best screens to market this app.
+
+App: ${appName}
+Category: ${category}
+Description: ${description.slice(0, 200)}
+
+Available screens (by index):
+${screenList}
+
+Pick the best 10 screens for App Store marketing. Prioritise in this order:
+1. Core value proposition / hero screen (always first)
+2. Key feature screens that make users want to download
+3. Onboarding or welcome screens
+4. Unique differentiator screens
+5. Social proof or stats screens (if any)
+
+Return ONLY a JSON array of indices, ordered by how they should appear in the App Store listing (first impression matters most).
+Example: [0, 3, 1, 7, 2, 5, 4, 8, 6, 9]`;
+
+  try {
+    const ai = new GoogleGenAI({
+      apiKey: GEMINI_KEY,
+      httpOptions: { apiVersion: "", baseUrl: GEMINI_BASE },
+    } as any);
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      config: { maxOutputTokens: 256, temperature: 0.3 },
+    });
+
+    const raw = response.text?.trim() ?? "";
+    const match = raw.match(/\[[\d,\s]+\]/);
+    if (match) {
+      const indices: number[] = JSON.parse(match[0]);
+      const valid = indices
+        .filter((i): i is number => typeof i === "number" && i >= 0 && i < screens.length)
+        .slice(0, 10);
+
+      if (valid.length >= 3) {
+        const selected = valid.map(i => screens[i]);
+        console.log(`[ScreenSelector] Gemini selected ${selected.length} screens from ${screens.length}: [${valid.join(",")}]`);
+        return selected;
+      }
+    }
+
+    console.warn(`[ScreenSelector] Gemini response could not be parsed — using first 10`);
+    return screens.slice(0, 10);
+  } catch (err) {
+    console.warn(`[ScreenSelector] Gemini failed — using first 10: ${err instanceof Error ? err.message : String(err)}`);
+    return screens.slice(0, 10);
+  }
+}
+
 export async function generateScreenshotCaptions(
   appName: string,
   description: string,

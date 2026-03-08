@@ -10,8 +10,8 @@ import { generateGeminiDesignSpec, parseGeminiSpec } from "./integrations/gemini
 import { getEASBuildStatus } from "./integrations/eas";
 import { syncRevenueCatMetrics, setupRevenueCatCatalog } from "./integrations/revenuecat";
 import { submitForASCReview, setupASCMonetization, uploadASCScreenshots } from "./integrations/asc";
-import { composeStitchScreenshots, type ScreenshotInput } from "./integrations/screenshot-composer";
-import { generateScreenshotCaptions } from "./integrations/screenshot-captions";
+import { composeStitchScreenshots } from "./integrations/screenshot-composer";
+import { generateScreenshotCaptions, selectScreensForMarketing, type ScreenshotInput } from "./integrations/screenshot-captions";
 import { getSchedulerStatus, setMaxPerDay, setMaxParallel } from "./scheduler";
 
 function slugify(name: string): string {
@@ -363,13 +363,21 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return res.status(400).json({ error: "No Stitch screenshots found. Run the Stitch pipeline first." });
       }
 
+      // Select best ≤10 screens for marketing via Gemini
+      const marketingScreens = await selectScreensForMarketing(
+        screenshotInputs,
+        project.name,
+        project.description ?? "",
+        project.category ?? "utilities",
+      );
+
       await storage.createLog({
         projectId: project.id,
         agent: "MercuryASO",
         phase: "aso",
         level: "info",
         message: "Composing screenshots",
-        output: `Composing ${screenshotInputs.length} Stitch mockups into App Store screenshots (1242×2688, iPhone 6.5")…`,
+        output: `Selected ${marketingScreens.length} of ${screenshotInputs.length} screens for marketing. Composing App Store screenshots (1242×2688, iPhone 6.5")…`,
       });
 
       const logs = await storage.getLogs(project.id);
@@ -387,13 +395,13 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         project.name,
         project.description ?? "",
         project.category ?? "utilities",
-        screenshotInputs,
+        marketingScreens,
         appTitle,
         appSubtitle,
       );
 
       const composed = await composeStitchScreenshots(
-        screenshotInputs,
+        marketingScreens,
         appTitle,
         project.category ?? "utilities",
         captions,
