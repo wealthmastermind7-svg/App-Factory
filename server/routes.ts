@@ -340,13 +340,70 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
-  // Compose Stitch mockups into App Store screenshots and upload to ASC
+  // Preview AI-generated captions (no image composition, no upload)
+  app.post("/api/projects/:id/preview-captions", async (req, res) => {
+    try {
+      const project = await storage.getProjectById(req.params.id);
+      if (!project) return res.status(404).json({ error: "Not found" });
+
+      let screenshotInputs: ScreenshotInput[] = [];
+      try {
+        screenshotInputs = JSON.parse((project as any).stitchScreenshots ?? "[]");
+      } catch {
+        return res.status(400).json({ error: "No screenshots found for this project." });
+      }
+      if (screenshotInputs.length === 0) {
+        return res.status(400).json({ error: "No screenshots found. Run the design pipeline first." });
+      }
+
+      const marketingScreens = await selectScreensForMarketing(
+        screenshotInputs,
+        project.name,
+        project.description ?? "",
+        project.category ?? "utilities",
+      );
+
+      const logs = await storage.getLogs(project.id);
+      const asoLog = logs.find((l) => l.agent === "MercuryASO" && l.output?.includes("TITLE:"));
+      let appTitle = project.name;
+      let appSubtitle = "";
+      if (asoLog?.output) {
+        const titleMatch = asoLog.output.match(/TITLE:\s*(.+)/i);
+        const subtitleMatch = asoLog.output.match(/SUBTITLE:\s*(.+)/i);
+        if (titleMatch) appTitle = titleMatch[1].trim().slice(0, 30);
+        if (subtitleMatch) appSubtitle = subtitleMatch[1].trim().slice(0, 30);
+      }
+
+      const captions = await generateScreenshotCaptions(
+        project.name,
+        project.description ?? "",
+        project.category ?? "utilities",
+        marketingScreens,
+        appTitle,
+        appSubtitle,
+      );
+
+      return res.json({
+        appTitle,
+        appSubtitle,
+        captions,
+        screenTitles: marketingScreens.map((s) => s.title),
+        screenCount: marketingScreens.length,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error("[Routes] preview-captions failed:", msg);
+      return res.status(500).json({ error: msg });
+    }
+  });
+
+  // Compose app mockups into App Store screenshots and upload to ASC
   app.post("/api/projects/:id/generate-screenshots", async (req, res) => {
     try {
       const project = await storage.getProjectById(req.params.id);
       if (!project) return res.status(404).json({ error: "Not found" });
 
-      const { ascBundleId } = req.body as { ascBundleId?: string };
+      const { ascBundleId, captionsOverride } = req.body as { ascBundleId?: string; captionsOverride?: string[] };
 
       if (ascBundleId && ascBundleId !== (project as any).ascBundleId) {
         await storage.updateProject(project.id, { ascBundleId } as any);
@@ -391,14 +448,16 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         if (subtitleMatch) appSubtitle = subtitleMatch[1].trim().slice(0, 30);
       }
 
-      const captions = await generateScreenshotCaptions(
-        project.name,
-        project.description ?? "",
-        project.category ?? "utilities",
-        marketingScreens,
-        appTitle,
-        appSubtitle,
-      );
+      const captions = (captionsOverride && captionsOverride.length > 0)
+        ? captionsOverride
+        : await generateScreenshotCaptions(
+          project.name,
+          project.description ?? "",
+          project.category ?? "utilities",
+          marketingScreens,
+          appTitle,
+          appSubtitle,
+        );
 
       const composed = await composeStitchScreenshots(
         marketingScreens,

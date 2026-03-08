@@ -222,6 +222,16 @@ export default function ProjectDetail() {
 
   const [ascBundleIdInput, setAscBundleIdInput] = useState<string>("");
 
+  type CaptionPreview = {
+    appTitle: string;
+    appSubtitle: string;
+    captions: string[];
+    screenTitles: string[];
+    screenCount: number;
+  };
+  const [captionPreview, setCaptionPreview] = useState<CaptionPreview | null>(null);
+  const [editedCaptions, setEditedCaptions] = useState<string[]>([]);
+
   useEffect(() => {
     if (project) {
       setAscBundleIdInput((project as any).ascBundleId ?? project.bundleId ?? "");
@@ -275,9 +285,30 @@ export default function ProjectDetail() {
     },
   });
 
+  const previewCaptionsMutation = useMutation({
+    mutationFn: () =>
+      apiRequest("POST", `/api/projects/${project?.id}/preview-captions`, {}).then(
+        (r) => r.json() as Promise<CaptionPreview & { error?: string }>
+      ),
+    onSuccess: (data) => {
+      if (data.error) {
+        toast({ title: "Preview error", description: data.error, variant: "destructive" });
+        return;
+      }
+      setCaptionPreview(data);
+      setEditedCaptions([...data.captions]);
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to generate caption preview.", variant: "destructive" });
+    },
+  });
+
   const generateScreenshotsMutation = useMutation({
     mutationFn: () =>
-      apiRequest("POST", `/api/projects/${project?.id}/generate-screenshots`, { ascBundleId: ascBundleIdInput }).then(
+      apiRequest("POST", `/api/projects/${project?.id}/generate-screenshots`, {
+        ascBundleId: ascBundleIdInput,
+        captionsOverride: editedCaptions.length > 0 ? editedCaptions : undefined,
+      }).then(
         (r) => r.json() as Promise<{ ok: boolean; composedCount: number; uploadedCount: number; message?: string; error?: string }>
       ),
     onSuccess: (data) => {
@@ -561,6 +592,110 @@ export default function ProjectDetail() {
 
         <div className="space-y-4 lg:col-span-2">
           {(() => {
+            let hasShots = false;
+            try { hasShots = JSON.parse((project as any).stitchScreenshots ?? "[]").length > 0; } catch {}
+            if (!hasShots) return null;
+            const captionsReady = captionPreview !== null;
+            return (
+              <Card data-testid="card-asc-screenshots" className="border-blue-500/30 bg-blue-500/5">
+                <CardHeader className="px-4 pt-4 pb-2">
+                  <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                    <ImageIcon className="h-4 w-4 text-blue-400" />
+                    App Store Screenshots
+                    <div className="ml-auto flex items-center gap-1.5">
+                      {captionsReady && (
+                        <Badge variant="outline" className="text-[10px] px-1.5 py-0.5 border-blue-500/40 text-blue-500">
+                          {editedCaptions.length} headings ready
+                        </Badge>
+                      )}
+                      <Badge variant="outline" className="text-[10px] px-1.5 py-0.5 border-border">1242×2688</Badge>
+                    </div>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="px-4 pb-4 pt-0 space-y-3">
+                  {!captionsReady ? (
+                    <>
+                      <p className="text-xs text-muted-foreground leading-relaxed">
+                        Generate branded App Store screenshots with premium templates. Preview and edit the AI-written headings before composing and uploading to App Store Connect.
+                      </p>
+                      <Button
+                        size="sm"
+                        data-testid="button-preview-captions"
+                        className="gap-1.5 w-full text-xs bg-blue-600 hover:bg-blue-700 text-white border-0"
+                        onClick={() => previewCaptionsMutation.mutate()}
+                        disabled={previewCaptionsMutation.isPending}
+                      >
+                        {previewCaptionsMutation.isPending ? (
+                          <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Generating headings…</>
+                        ) : (
+                          <><ImageIcon className="h-3.5 w-3.5" /> Preview &amp; Edit Headings</>
+                        )}
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <p className="text-xs font-medium text-foreground">Screenshot headings</p>
+                          <button
+                            data-testid="button-reset-captions"
+                            className="text-[10px] text-muted-foreground hover:text-foreground underline"
+                            onClick={() => { setCaptionPreview(null); setEditedCaptions([]); }}
+                          >
+                            Reset
+                          </button>
+                        </div>
+                        <p className="text-[10px] text-muted-foreground leading-relaxed">
+                          Edit the heading for each screenshot below, then generate and upload.
+                        </p>
+                        <div className="space-y-2 max-h-64 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border">
+                          {editedCaptions.map((caption, i) => (
+                            <div key={i} className="space-y-0.5" data-testid={`caption-row-${i}`}>
+                              <label className="text-[10px] text-muted-foreground truncate block">
+                                {i + 1}. {captionPreview.screenTitles[i] ?? `Screen ${i + 1}`}
+                              </label>
+                              <input
+                                data-testid={`input-caption-${i}`}
+                                type="text"
+                                value={caption}
+                                maxLength={35}
+                                onChange={(e) => {
+                                  const next = [...editedCaptions];
+                                  next[i] = e.target.value;
+                                  setEditedCaptions(next);
+                                }}
+                                className="w-full text-xs font-semibold px-2.5 py-1.5 rounded-md border border-border bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-blue-500"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                      {!ascBundleIdInput && (
+                        <p className="text-[10px] text-amber-600 dark:text-amber-400 leading-relaxed">
+                          Set your Bundle ID in the ASO card below before uploading.
+                        </p>
+                      )}
+                      <Button
+                        size="sm"
+                        data-testid="button-generate-screenshots"
+                        className="gap-1.5 w-full text-xs bg-blue-600 hover:bg-blue-700 text-white border-0"
+                        onClick={() => generateScreenshotsMutation.mutate()}
+                        disabled={generateScreenshotsMutation.isPending}
+                      >
+                        {generateScreenshotsMutation.isPending ? (
+                          <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Composing &amp; uploading…</>
+                        ) : (
+                          <><Upload className="h-3.5 w-3.5" /> Generate &amp; Upload to App Store Connect →</>
+                        )}
+                      </Button>
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })()}
+
+          {(() => {
             let screenshots: { url: string; title: string; section: string; html?: string }[] = [];
             try { screenshots = JSON.parse((project as any).stitchScreenshots ?? "[]"); } catch {}
             if (screenshots.length === 0) return null;
@@ -811,36 +946,6 @@ export default function ProjectDetail() {
                 </Button>
               </div>
 
-              {(() => {
-                let shots: { url: string; title: string }[] = [];
-                try { shots = JSON.parse((project as any).stitchScreenshots ?? "[]"); } catch {}
-                if (shots.length === 0) return null;
-                return (
-                  <div className="pt-3 border-t border-border/50 space-y-2">
-                    <div className="flex items-center gap-1.5">
-                      <ImageIcon className="h-3.5 w-3.5 text-blue-400" />
-                      <span className="text-xs font-semibold text-foreground">App Store Screenshots</span>
-                      <Badge variant="outline" className="ml-auto text-[9px] px-1 py-0 border-border">{shots.length} mockups</Badge>
-                    </div>
-                    <p className="text-[10px] text-muted-foreground leading-relaxed">
-                      Compose your app mockups into branded App Store screenshots (1242×2688) with premium templates and upload directly to App Store Connect.
-                    </p>
-                    <Button
-                      size="sm"
-                      data-testid="button-generate-screenshots"
-                      className="gap-1.5 w-full text-xs bg-blue-600 hover:bg-blue-700 text-white border-0"
-                      onClick={() => generateScreenshotsMutation.mutate()}
-                      disabled={generateScreenshotsMutation.isPending || !ascBundleIdInput}
-                    >
-                      {generateScreenshotsMutation.isPending ? (
-                        <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Generating screenshots…</>
-                      ) : (
-                        <><ImageIcon className="h-3.5 w-3.5" /> Generate &amp; Upload Screenshots →</>
-                      )}
-                    </Button>
-                  </div>
-                );
-              })()}
             </CardContent>
           </Card>
 
