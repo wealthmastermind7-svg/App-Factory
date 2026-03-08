@@ -96,7 +96,7 @@ export function AppSidebar() {
             <div className={`h-2 w-2 rounded-full flex-shrink-0 ${isActive ? "bg-green-500 animate-pulse" : "bg-muted-foreground/40"}`} />
             <span className="text-xs text-muted-foreground">
               {status?.discoveryRunning
-                ? "KimiScout scanning..."
+                ? "Scout scanning..."
                 : isActive
                   ? `${status!.active} running · ${status!.queued} queued`
                   : "Scheduler idle"}

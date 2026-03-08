@@ -89,7 +89,7 @@ export default function Scheduler() {
   const discoverMutation = useMutation({
     mutationFn: () => apiRequest("POST", "/api/scheduler/discover", {}),
     onSuccess: () => {
-      toast({ title: "Discovery started", description: "KimiScout is scanning Reddit, App Store & Product Hunt..." });
+      toast({ title: "Discovery started", description: "Scanning Reddit, App Store & Product Hunt for opportunities..." });
       setTimeout(() => {
         queryClient.invalidateQueries({ queryKey: ["/api/ideas"] });
         queryClient.invalidateQueries({ queryKey: ["/api/scheduler/discovery-runs"] });
@@ -263,7 +263,7 @@ export default function Scheduler() {
             {activeProjects.length === 0 ? (
               <div className="py-8 text-center">
                 <p className="text-xs text-muted-foreground">No pipelines currently running</p>
-                <p className="text-xs text-muted-foreground mt-1">KimiScout will auto-promote ideas when capacity opens</p>
+                <p className="text-xs text-muted-foreground mt-1">Atlas will auto-promote ideas when capacity opens</p>
               </div>
             ) : (
               <div className="space-y-2">

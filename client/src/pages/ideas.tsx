@@ -221,7 +221,7 @@ export default function Ideas() {
           <h1 className="text-xl sm:text-2xl font-bold text-foreground">Idea Queue</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
             {discovered.length > 0
-              ? `${discovered.length} discovered by KimiScout · ${queued.length} manually queued`
+              ? `${discovered.length} auto-discovered · ${queued.length} manually queued`
               : `${queued.length} ideas waiting`}
           </p>
         </div>
@@ -257,7 +257,7 @@ export default function Ideas() {
             <Lightbulb className="h-12 w-12 text-muted-foreground/30 mx-auto mb-3" />
             <p className="text-sm font-medium text-muted-foreground">No ideas yet</p>
             <p className="text-xs text-muted-foreground mt-1">
-              KimiScout will search Reddit, App Store & Product Hunt automatically.
+              Atlas will search Reddit, App Store & Product Hunt automatically.
               Or add an idea manually.
             </p>
           </CardContent>

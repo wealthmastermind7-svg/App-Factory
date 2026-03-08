@@ -98,7 +98,7 @@ export async function runStitchCodegen(project: Project): Promise<string | null>
       projectId: project.id,
       agent: "VulcanExpoBuilder",
       phase: "ready_for_eas",
-      message: `Stitch+Claude pipeline complete — Expo Snack published`,
+      message: `Design pipeline complete — Expo Snack published`,
       level: "success",
       output: snackUrl,
     });
@@ -718,7 +718,7 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
             projectId: project.id,
             agent: "VulcanExpoBuilder",
             phase: "ready_for_eas",
-            message: `Claude Opus 4.6 generated ${aiAppCode.length} chars of premium React Native code`,
+            message: `AI generated ${aiAppCode.length} chars of premium React Native code`,
             level: "info",
             output: aiAppCode.slice(0, 2000),
           });

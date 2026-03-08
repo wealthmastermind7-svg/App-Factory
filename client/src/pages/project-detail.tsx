@@ -629,7 +629,7 @@ export default function ProjectDetail() {
                         variant="outline"
                         className={`text-[10px] px-1.5 py-0.5 ${isGeminiFallback ? "border-amber-500 text-amber-600 dark:text-amber-400" : "border-blue-500 text-blue-600 dark:text-blue-400"}`}
                       >
-                        {isGeminiFallback ? "AI Mockup" : "Stitch"}
+                        {isGeminiFallback ? "AI Mockup" : "Design"}
                       </Badge>
                       <Badge variant="outline" className="text-[10px] px-1.5 py-0.5 border-border">
                         {screenshots.length} screens
@@ -823,7 +823,7 @@ export default function ProjectDetail() {
                       <Badge variant="outline" className="ml-auto text-[9px] px-1 py-0 border-border">{shots.length} mockups</Badge>
                     </div>
                     <p className="text-[10px] text-muted-foreground leading-relaxed">
-                      Compose your Stitch mockups into branded App Store screenshots (1290×2796) with gradient headers and upload directly to App Store Connect.
+                      Compose your app mockups into branded App Store screenshots (1242×2688) with premium templates and upload directly to App Store Connect.
                     </p>
                     <Button
                       size="sm"

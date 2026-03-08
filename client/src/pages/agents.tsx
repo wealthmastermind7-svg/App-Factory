@@ -165,7 +165,7 @@ export default function Agents() {
     <div className="p-4 sm:p-6 max-w-screen-xl mx-auto space-y-5">
       <div>
         <h1 className="text-xl sm:text-2xl font-bold text-foreground">Agent Layer</h1>
-        <p className="text-sm text-muted-foreground mt-0.5">{AGENTS.length} specialized AI agents — powered by Moonshot Kimi</p>
+        <p className="text-sm text-muted-foreground mt-0.5">{AGENTS.length} specialized AI agents running 24/7</p>
       </div>
 
       {!hasProjects && !isLoading && (
