@@ -792,13 +792,13 @@ function buildPhoneFrameSvg(
 </svg>`;
 }
 
-// ─── 3D-Tilt helper: returns an SVG matrix transform string for dramatic Y-axis perspective tilt ──
-// Higher shearX/lower sx = more aggressive 3D slant; sy slightly compressed for depth illusion.
+// ─── 3D-Tilt helper: returns an SVG matrix transform string for Y-axis perspective tilt ──
+// Balanced values: noticeable depth without hexagonal distortion from extreme shear.
 function matrixTilt(px: number, py: number, pw: number, ph: number, dir: "left" | "right"): string {
-  const sx = 0.84;
-  const shearX = dir === "right" ? 0.145 : -0.145;
-  const shearY = dir === "right" ? -0.045 : 0.045;
-  const sy = 0.96;
+  const sx = 0.87;
+  const shearX = dir === "right" ? 0.10 : -0.10;
+  const shearY = dir === "right" ? -0.03 : 0.03;
+  const sy = 0.97;
   const cx = px + pw / 2;
   const cy = py + ph / 2;
   const tx = cx - sx * cx - shearX * cy;

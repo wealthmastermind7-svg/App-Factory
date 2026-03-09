@@ -20,7 +20,8 @@ import { PHASES } from "@shared/schema";
 import {
   ArrowLeft, Skull, Star, Users, TrendingUp,
   DollarSign, Shield, Upload, ChevronRight, Package, Trash2,
-  Loader2, RefreshCw, ChevronDown, ChevronUp, Zap, ExternalLink, Copy, ImageIcon, Code, Download
+  Loader2, RefreshCw, ChevronDown, ChevronUp, Zap, ExternalLink, Copy, ImageIcon, Code, Download,
+  Lock, CheckCircle2, AlertCircle, Clock
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
@@ -681,9 +682,35 @@ export default function ProjectDetail() {
           {(() => {
             let hasShots = false;
             try { hasShots = JSON.parse((project as any).stitchScreenshots ?? "[]").length > 0; } catch {}
-            if (!hasShots) return null;
 
             const stage = composedPreviews !== null ? 3 : captionPreview !== null ? 2 : 1;
+
+            if (!hasShots) {
+              return (
+                <Card data-testid="card-asc-screenshots" className="border-border/40 bg-muted/20 opacity-70">
+                  <CardHeader className="px-4 pt-4 pb-2">
+                    <CardTitle className="text-sm font-semibold flex items-center gap-2 text-muted-foreground">
+                      <ImageIcon className="h-4 w-4" />
+                      App Store Screenshots
+                      <Badge variant="outline" className="ml-auto text-[10px] px-1.5 py-0.5 border-border text-muted-foreground gap-1 flex items-center">
+                        <Lock className="h-2.5 w-2.5" /> Step 2
+                      </Badge>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="px-4 pb-4 pt-0 space-y-2">
+                    <div className="flex items-start gap-2 rounded-md bg-amber-500/10 border border-amber-500/20 px-3 py-2.5">
+                      <AlertCircle className="h-3.5 w-3.5 text-amber-500 mt-0.5 shrink-0" />
+                      <p className="text-xs text-amber-700 dark:text-amber-400 leading-relaxed">
+                        <span className="font-semibold">Requires App Mockups first.</span> App mockups need to be generated before you can compose App Store screenshots. Once the pipeline generates mockups (see below), this section unlocks automatically.
+                      </p>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground leading-relaxed">
+                      Generate premium 1242×2688 screenshots with 3D phone mockups, tilted devices, and dual-phone layouts — then upload directly to App Store Connect.
+                    </p>
+                  </CardContent>
+                </Card>
+              );
+            }
 
             return (
               <>
@@ -741,6 +768,9 @@ export default function ProjectDetail() {
                           </Badge>
                         )}
                         <Badge variant="outline" className="text-[10px] px-1.5 py-0.5 border-border">1242×2688</Badge>
+                        <Badge variant="outline" className="text-[10px] px-1.5 py-0.5 border-blue-500/40 text-blue-500 gap-1 flex items-center">
+                          <CheckCircle2 className="h-2.5 w-2.5" /> Step 2
+                        </Badge>
                       </div>
                     </CardTitle>
                   </CardHeader>
@@ -897,7 +927,6 @@ export default function ProjectDetail() {
           {(() => {
             let screenshots: { url: string; title: string; section: string; html?: string }[] = [];
             try { screenshots = JSON.parse((project as any).stitchScreenshots ?? "[]"); } catch {}
-            if (screenshots.length === 0) return null;
             const onboardingShots = screenshots.filter(s => s.section === "onboarding");
             const mainShots = screenshots.filter(s => s.section === "main");
             const showLabels = onboardingShots.length > 0 && mainShots.length > 0;
@@ -951,6 +980,33 @@ export default function ProjectDetail() {
               </div>
             );
 
+            if (screenshots.length === 0) {
+              return (
+                <Card data-testid="card-mockup-gallery" className="border-border/50">
+                  <CardHeader className="px-4 pt-4 pb-2">
+                    <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                      <span className="text-base">📱</span>
+                      App Mockups
+                      <Badge variant="outline" className="ml-auto text-[10px] px-1.5 py-0.5 border-primary/40 text-primary gap-1 flex items-center">
+                        <Clock className="h-2.5 w-2.5" /> Step 1
+                      </Badge>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="px-4 pb-4 pt-0 space-y-2">
+                    <div className="flex items-start gap-2 rounded-md bg-primary/5 border border-primary/20 px-3 py-2.5">
+                      <Clock className="h-3.5 w-3.5 text-primary mt-0.5 shrink-0" />
+                      <p className="text-xs text-muted-foreground leading-relaxed">
+                        <span className="font-semibold text-foreground">Mockups pending.</span> The AI design pipeline automatically generates app screen mockups as this project advances through its build phases. Once generated, they'll appear here and unlock App Store screenshot composition.
+                      </p>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground leading-relaxed">
+                      Mockups are generated by the Stitch design pipeline — onboarding flow + main feature screens — and serve as the visual foundation for all App Store assets.
+                    </p>
+                  </CardContent>
+                </Card>
+              );
+            }
+
             return (
               <Card data-testid="card-mockup-gallery">
                 <CardHeader className="px-4 pt-4 pb-2">
@@ -967,6 +1023,9 @@ export default function ProjectDetail() {
                       </Badge>
                       <Badge variant="outline" className="text-[10px] px-1.5 py-0.5 border-border">
                         {screenshots.length} screens
+                      </Badge>
+                      <Badge variant="outline" className="text-[10px] px-1.5 py-0.5 border-primary/40 text-primary gap-1 flex items-center">
+                        <CheckCircle2 className="h-2.5 w-2.5" /> Step 1
                       </Badge>
                     </div>
                   </CardTitle>
@@ -1017,12 +1076,21 @@ export default function ProjectDetail() {
                   <span className="text-[9px] font-bold text-white leading-none">R</span>
                 </div>
                 Build Full App in Replit
+                <Badge variant="outline" className="ml-auto text-[10px] px-1.5 py-0.5 border-[#F26207]/50 text-[#F26207] gap-1 flex items-center">
+                  <CheckCircle2 className="h-2.5 w-2.5" /> Step 3
+                </Badge>
               </CardTitle>
             </CardHeader>
             <CardContent className="px-4 pb-4 pt-0 space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Copy the pre-loaded prompt below and paste it directly into Replit Agent to build a complete production app — PostgreSQL database, JWT auth, Express API &amp; RevenueCat subscriptions.
               </p>
+              <div className="flex items-start gap-2 rounded-md bg-[#F26207]/8 border border-[#F26207]/20 px-3 py-2">
+                <AlertCircle className="h-3.5 w-3.5 text-[#F26207] mt-0.5 shrink-0" />
+                <p className="text-[10px] text-muted-foreground leading-relaxed">
+                  <span className="font-semibold text-foreground">Bundle ID matters.</span> When Replit deploys your app, note the registered bundle ID (e.g. <span className="font-mono">app.replit.yourapp</span>) — you'll need it in Step 4 for App Store Connect and RevenueCat setup.
+                </p>
+              </div>
               {(project as any).replitPrompt ? (
                 <>
                   <Button
@@ -1072,6 +1140,9 @@ export default function ProjectDetail() {
               <CardTitle className="text-sm font-semibold flex items-center gap-2">
                 <div className="h-2 w-2 rounded-full bg-green-500 flex-shrink-0" />
                 MercuryASO — App Store Optimization
+                <Badge variant="outline" className="ml-auto text-[10px] px-1.5 py-0.5 border-green-500/40 text-green-600 dark:text-green-400 gap-1 flex items-center">
+                  <CheckCircle2 className="h-2.5 w-2.5" /> Step 4
+                </Badge>
               </CardTitle>
             </CardHeader>
             <CardContent className="px-4 pb-4 pt-0 space-y-3">
@@ -1092,7 +1163,7 @@ export default function ProjectDetail() {
                   placeholder="com.yourcompany.appname"
                 />
                 <p className="text-[10px] text-muted-foreground leading-relaxed">
-                  If built via Replit Agent, the registered bundle ID may differ from Atlas's generated one (e.g. <span className="font-mono">app.replit.yourapp</span>).
+                  Enter the bundle ID from your Replit-built app (Step 3). This must match exactly what's registered in App Store Connect — it may differ from Atlas's generated ID (e.g. <span className="font-mono">app.replit.yourapp</span>).
                 </p>
               </div>
               <Button
@@ -1109,41 +1180,67 @@ export default function ProjectDetail() {
                 )}
               </Button>
 
-              <div className="pt-3 border-t border-border/50 space-y-2">
-                <div className="flex items-center gap-1.5">
-                  <DollarSign className="h-3.5 w-3.5 text-indigo-400" />
-                  <span className="text-xs font-semibold text-foreground">Monetization Setup</span>
-                </div>
-                <p className="text-[10px] text-muted-foreground leading-relaxed">
-                  Create App Store subscriptions ($4.99/mo · $29.99/yr) and configure the RevenueCat product catalog — entitlement, per-app offering, and packages — in one click.
-                </p>
-                {(project as any).rcOfferingKey && (
-                  <div className="flex items-center gap-1.5 mt-1">
-                    <span className="text-[10px] text-muted-foreground">RC Offering Key:</span>
-                    <code
-                      data-testid="text-rc-offering-key"
-                      className="text-[10px] font-mono bg-muted/60 text-green-400 px-1.5 py-0.5 rounded cursor-pointer select-all"
-                      onClick={() => navigator.clipboard.writeText((project as any).rcOfferingKey)}
-                      title="Click to copy"
+              {/* ── Monetization Setup — Step 5 ── */}
+              {(() => {
+                const hasProperBundleId = !!ascBundleIdInput && !ascBundleIdInput.startsWith("com.atlas.");
+                const monetizationLocked = !hasProperBundleId;
+                return (
+                  <div className={`pt-3 border-t border-border/50 space-y-2 ${monetizationLocked ? "opacity-60" : ""}`}>
+                    <div className="flex items-center gap-1.5">
+                      <DollarSign className="h-3.5 w-3.5 text-indigo-400" />
+                      <span className="text-xs font-semibold text-foreground">RevenueCat Monetization</span>
+                      <Badge variant="outline" className={`ml-auto text-[10px] px-1.5 py-0.5 gap-1 flex items-center ${monetizationLocked ? "border-border text-muted-foreground" : "border-indigo-500/40 text-indigo-500"}`}>
+                        {monetizationLocked ? <Lock className="h-2.5 w-2.5" /> : <CheckCircle2 className="h-2.5 w-2.5" />}
+                        Step 5
+                      </Badge>
+                    </div>
+                    {monetizationLocked ? (
+                      <div className="flex items-start gap-2 rounded-md bg-amber-500/10 border border-amber-500/20 px-3 py-2">
+                        <AlertCircle className="h-3.5 w-3.5 text-amber-500 mt-0.5 shrink-0" />
+                        <p className="text-[10px] text-amber-700 dark:text-amber-400 leading-relaxed">
+                          <span className="font-semibold">Requires a valid Bundle ID first.</span> Complete Step 3 (Replit build) and enter your App Store Connect bundle ID above, then run ASO. This section unlocks once a non-Atlas bundle ID is set.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="flex items-start gap-2 rounded-md bg-indigo-500/8 border border-indigo-500/20 px-3 py-2">
+                        <AlertCircle className="h-3.5 w-3.5 text-indigo-400 mt-0.5 shrink-0" />
+                        <p className="text-[10px] text-muted-foreground leading-relaxed">
+                          <span className="font-semibold text-foreground">Before running:</span> Make sure you've created In-App Purchases and Subscriptions in App Store Connect for this app. This step configures RevenueCat with matching product IDs.
+                        </p>
+                      </div>
+                    )}
+                    <p className="text-[10px] text-muted-foreground leading-relaxed">
+                      Create App Store subscriptions ($4.99/mo · $29.99/yr) and configure the RevenueCat product catalog — entitlement, per-app offering, and packages — in one click.
+                    </p>
+                    {(project as any).rcOfferingKey && (
+                      <div className="flex items-center gap-1.5 mt-1">
+                        <span className="text-[10px] text-muted-foreground">RC Offering Key:</span>
+                        <code
+                          data-testid="text-rc-offering-key"
+                          className="text-[10px] font-mono bg-muted/60 text-green-400 px-1.5 py-0.5 rounded cursor-pointer select-all"
+                          onClick={() => navigator.clipboard.writeText((project as any).rcOfferingKey)}
+                          title="Click to copy"
+                        >
+                          {(project as any).rcOfferingKey}
+                        </code>
+                      </div>
+                    )}
+                    <Button
+                      size="sm"
+                      data-testid="button-setup-monetization"
+                      className="gap-1.5 w-full text-xs bg-indigo-600 hover:bg-indigo-700 text-white border-0"
+                      onClick={() => setupMonetizationMutation.mutate()}
+                      disabled={setupMonetizationMutation.isPending || !ascBundleIdInput || monetizationLocked}
                     >
-                      {(project as any).rcOfferingKey}
-                    </code>
+                      {setupMonetizationMutation.isPending ? (
+                        <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Setting up monetization…</>
+                      ) : (
+                        <>Setup RevenueCat Monetization →</>
+                      )}
+                    </Button>
                   </div>
-                )}
-                <Button
-                  size="sm"
-                  data-testid="button-setup-monetization"
-                  className="gap-1.5 w-full text-xs bg-indigo-600 hover:bg-indigo-700 text-white border-0"
-                  onClick={() => setupMonetizationMutation.mutate()}
-                  disabled={setupMonetizationMutation.isPending || !ascBundleIdInput}
-                >
-                  {setupMonetizationMutation.isPending ? (
-                    <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Setting up monetization…</>
-                  ) : (
-                    <>Setup Monetization →</>
-                  )}
-                </Button>
-              </div>
+                );
+              })()}
 
             </CardContent>
           </Card>
