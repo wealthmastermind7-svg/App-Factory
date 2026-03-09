@@ -1203,14 +1203,14 @@ export default function ProjectDetail() {
                       </div>
                     ) : (
                       <div className="flex items-start gap-2 rounded-md bg-indigo-500/8 border border-indigo-500/20 px-3 py-2">
-                        <AlertCircle className="h-3.5 w-3.5 text-indigo-400 mt-0.5 shrink-0" />
+                        <CheckCircle2 className="h-3.5 w-3.5 text-indigo-400 mt-0.5 shrink-0" />
                         <p className="text-[10px] text-muted-foreground leading-relaxed">
-                          <span className="font-semibold text-foreground">Before running:</span> Make sure you've created In-App Purchases and Subscriptions in App Store Connect for this app. This step configures RevenueCat with matching product IDs.
+                          <span className="font-semibold text-foreground">Fully automated.</span> MercuryASO creates the In-App Purchases and Subscriptions in App Store Connect, then wires them up in RevenueCat — entitlement, offering, and packages — all in one step.
                         </p>
                       </div>
                     )}
                     <p className="text-[10px] text-muted-foreground leading-relaxed">
-                      Create App Store subscriptions ($4.99/mo · $29.99/yr) and configure the RevenueCat product catalog — entitlement, per-app offering, and packages — in one click.
+                      Creates App Store subscriptions ($4.99/mo · $29.99/yr) and configures the full RevenueCat product catalog — entitlement, per-app offering, and packages — in one click.
                     </p>
                     {(project as any).rcOfferingKey && (
                       <div className="flex items-center gap-1.5 mt-1">
