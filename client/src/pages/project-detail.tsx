@@ -230,8 +230,43 @@ export default function ProjectDetail() {
     screenTitles: string[];
     screenCount: number;
   };
-  const [captionPreview, setCaptionPreview] = useState<CaptionPreview | null>(null);
-  const [editedCaptions, setEditedCaptions] = useState<string[]>([]);
+
+  // Persist caption state in localStorage so it survives navigation / page reloads
+  const captionStorageKey = project ? `atlas_captions_${project.id}` : null;
+  const [captionPreview, setCaptionPreviewRaw] = useState<CaptionPreview | null>(() => {
+    if (!project) return null;
+    try {
+      const saved = localStorage.getItem(`atlas_captions_${project.id}`);
+      return saved ? JSON.parse(saved) : null;
+    } catch { return null; }
+  });
+  const [editedCaptions, setEditedCaptionsRaw] = useState<string[]>(() => {
+    if (!project) return [];
+    try {
+      const saved = localStorage.getItem(`atlas_captions_edited_${project.id}`);
+      return saved ? JSON.parse(saved) : [];
+    } catch { return []; }
+  });
+
+  function setCaptionPreview(preview: CaptionPreview | null) {
+    setCaptionPreviewRaw(preview);
+    if (!captionStorageKey) return;
+    if (preview === null) {
+      localStorage.removeItem(captionStorageKey);
+    } else {
+      try { localStorage.setItem(captionStorageKey, JSON.stringify(preview)); } catch { /* quota */ }
+    }
+  }
+
+  function setEditedCaptions(captions: string[]) {
+    setEditedCaptionsRaw(captions);
+    if (!captionStorageKey) return;
+    if (captions.length === 0) {
+      localStorage.removeItem(`atlas_captions_edited_${project?.id}`);
+    } else {
+      try { localStorage.setItem(`atlas_captions_edited_${project?.id}`, JSON.stringify(captions)); } catch { /* quota */ }
+    }
+  }
 
   type ComposedPreview = { dataUrl: string; fileName: string; index: number };
 

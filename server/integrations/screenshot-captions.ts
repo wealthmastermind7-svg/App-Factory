@@ -1,7 +1,7 @@
-import { GoogleGenAI } from "@google/genai";
-
-const GEMINI_BASE = process.env.AI_INTEGRATIONS_GEMINI_BASE_URL;
-const GEMINI_KEY = process.env.AI_INTEGRATIONS_GEMINI_API_KEY;
+// Moonshot (Kimi) — cheapest model for caption generation tasks
+const MOONSHOT_API = "https://api.moonshot.ai/v1/chat/completions";
+const MOONSHOT_KEY = process.env.MOONSHOT_API_KEY;
+const MOONSHOT_CAPTION_MODEL = "moonshot-v1-8k";
 
 // Premium benefit-first fallback hooks by category (never mention the app name)
 const FALLBACK_HOOKS: Record<string, string[]> = {
@@ -190,17 +190,21 @@ Return ONLY a JSON array of indices, ordered by how they should appear in the Ap
 Example: [0, 3, 1, 7, 2, 5, 4, 8, 6, 9]`;
 
   try {
-    const ai = new GoogleGenAI({
-      apiKey: GEMINI_KEY,
-      httpOptions: { apiVersion: "", baseUrl: GEMINI_BASE },
-    } as any);
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      config: { maxOutputTokens: 256, temperature: 0.3 },
+    if (!MOONSHOT_KEY) throw new Error("MOONSHOT_API_KEY not set");
+    const res = await fetch(MOONSHOT_API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${MOONSHOT_KEY}` },
+      body: JSON.stringify({
+        model: MOONSHOT_CAPTION_MODEL,
+        messages: [{ role: "user", content: prompt }],
+        max_tokens: 256,
+        temperature: 0.3,
+      }),
     });
+    if (!res.ok) throw new Error(`Kimi ${res.status}: ${await res.text()}`);
+    const json = await res.json() as { choices: { message: { content: string } }[] };
+    const raw = json.choices?.[0]?.message?.content?.trim() ?? "";
 
-    const raw = response.text?.trim() ?? "";
     const match = raw.match(/\[[\d,\s]+\]/);
     if (match) {
       const indices: number[] = JSON.parse(match[0]);
@@ -210,15 +214,15 @@ Example: [0, 3, 1, 7, 2, 5, 4, 8, 6, 9]`;
 
       if (valid.length >= 3) {
         const selected = valid.map(i => screens[i]);
-        console.log(`[ScreenSelector] Gemini selected ${selected.length} screens from ${screens.length}: [${valid.join(",")}]`);
+        console.log(`[ScreenSelector] Kimi selected ${selected.length} screens from ${screens.length}: [${valid.join(",")}]`);
         return guaranteeMainScreens(selected, screens);
       }
     }
 
-    console.warn(`[ScreenSelector] Gemini response could not be parsed — using first 10`);
+    console.warn(`[ScreenSelector] Kimi response could not be parsed — using first 10`);
     return guaranteeMainScreens(screens.slice(0, 10), screens);
   } catch (err) {
-    console.warn(`[ScreenSelector] Gemini failed — using first 10: ${err instanceof Error ? err.message : String(err)}`);
+    console.warn(`[ScreenSelector] Kimi failed — using first 10: ${err instanceof Error ? err.message : String(err)}`);
     return guaranteeMainScreens(screens.slice(0, 10), screens);
   }
 }
@@ -278,18 +282,21 @@ Return ONLY the ${n} captions, one per line, numbered:
 ...`;
 
   try {
-    const ai = new GoogleGenAI({
-      apiKey: GEMINI_KEY,
-      httpOptions: { apiVersion: "", baseUrl: GEMINI_BASE },
-    } as any);
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      config: { maxOutputTokens: 768, temperature: 0.85 },
+    if (!MOONSHOT_KEY) throw new Error("MOONSHOT_API_KEY not set");
+    const res = await fetch(MOONSHOT_API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${MOONSHOT_KEY}` },
+      body: JSON.stringify({
+        model: MOONSHOT_CAPTION_MODEL,
+        messages: [{ role: "user", content: prompt }],
+        max_tokens: 768,
+        temperature: 0.85,
+      }),
     });
-
-    const raw = response.text?.trim() ?? "";
-    const lines = raw.split("\n").map(l => l.trim()).filter(Boolean);
+    if (!res.ok) throw new Error(`Kimi ${res.status}: ${await res.text()}`);
+    const json = await res.json() as { choices: { message: { content: string } }[] };
+    const raw = json.choices?.[0]?.message?.content?.trim() ?? "";
+    const lines = raw.split("\n").map((l: string) => l.trim()).filter(Boolean);
 
     const captions: string[] = [];
     for (const line of lines) {
@@ -301,18 +308,18 @@ Return ONLY the ${n} captions, one per line, numbered:
     }
 
     if (captions.length >= n) {
-      console.log(`[Captions] Gemini generated ${captions.length} captions for "${appName}"`);
+      console.log(`[Captions] Kimi generated ${captions.length} captions for "${appName}"`);
       return captions.slice(0, n);
     }
 
-    console.warn(`[Captions] Gemini returned ${captions.length}/${n} captions — padding with fallbacks`);
+    console.warn(`[Captions] Kimi returned ${captions.length}/${n} captions — padding with fallbacks`);
     while (captions.length < n) {
       const idx = captions.length;
       captions.push(fallbackCaption(screens[idx]?.title ?? "", idx, category, appName));
     }
     return captions;
   } catch (err) {
-    console.warn(`[Captions] Gemini call failed, using fallback captions: ${err instanceof Error ? err.message : String(err)}`);
+    console.warn(`[Captions] Kimi failed, using fallback captions: ${err instanceof Error ? err.message : String(err)}`);
     return screens.slice(0, n).map((s, i) => fallbackCaption(s.title, i, category, appName));
   }
 }
