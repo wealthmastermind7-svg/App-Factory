@@ -21,7 +21,7 @@ import {
   ArrowLeft, Skull, Star, Users, TrendingUp,
   DollarSign, Shield, Upload, ChevronRight, Package, Trash2,
   Loader2, RefreshCw, ChevronDown, ChevronUp, Zap, ExternalLink, Copy, ImageIcon, Code, Download,
-  Lock, CheckCircle2, AlertCircle, Clock
+  Lock, CheckCircle2, AlertCircle, Clock, Pencil
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
@@ -84,6 +84,62 @@ function LogEntry({ log }: { log: AgentLog }) {
   );
 }
 
+
+function EditableCaptionBadge({
+  caption,
+  onChange,
+}: {
+  caption: string;
+  onChange: (val: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(caption);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { setDraft(caption); }, [caption]);
+  useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
+
+  function commit() {
+    onChange(draft);
+    setEditing(false);
+  }
+
+  if (editing) {
+    return (
+      <div
+        className="absolute top-2 left-2 right-2 z-20"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <input
+          ref={inputRef}
+          value={draft}
+          maxLength={35}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commit();
+            if (e.key === "Escape") { setDraft(caption); setEditing(false); }
+          }}
+          className="w-full text-center text-[11px] font-bold bg-black/80 text-white rounded-full px-3 py-1.5 outline-none border border-white/40 placeholder:text-white/50"
+          placeholder="Enter caption…"
+          data-testid="input-caption-overlay"
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="absolute top-2 left-2 right-2 z-20 flex justify-center"
+      onClick={(e) => { e.stopPropagation(); setEditing(true); }}
+    >
+      <div className="group/badge flex items-center gap-1.5 bg-black/60 hover:bg-black/80 backdrop-blur-sm text-white rounded-full px-3 py-1.5 cursor-text max-w-full transition-colors">
+        <span className="text-[11px] font-bold leading-tight truncate max-w-[140px]">{caption || "Click to edit"}</span>
+        <Pencil className="h-2.5 w-2.5 flex-shrink-0 opacity-40 group-hover/badge:opacity-100 transition-opacity" />
+      </div>
+    </div>
+  );
+}
 
 export default function ProjectDetail() {
   const { slug } = useParams<{ slug: string }>();
@@ -898,39 +954,68 @@ export default function ProjectDetail() {
                             className="text-[10px] text-muted-foreground hover:text-foreground underline"
                             onClick={() => { setComposedPreviews(null); setPreviewId(null); }}
                           >
-                            Re-edit headings
+                            Re-edit
                           </button>
                         </div>
                         <p className="text-[10px] text-muted-foreground">
-                          Click any image to preview full-size. {composedPreviews.length} screenshots ready.
+                          Click the pill on any screenshot to edit its headline, then Re-compose.
                         </p>
 
-                        {/* 2-column thumbnail grid */}
+                        {/* 2-column thumbnail grid with inline caption editing */}
                         <div className="grid grid-cols-2 gap-2">
-                          {composedPreviews.map((preview) => (
-                            <div
-                              key={preview.index}
-                              data-testid={`screenshot-thumb-${preview.index}`}
-                              className="relative group cursor-pointer rounded-lg overflow-hidden border border-border/60 bg-muted aspect-[9/19.5]"
-                              onClick={() => setLightboxIndex(preview.index)}
-                            >
-                              <img
-                                src={preview.dataUrl}
-                                alt={`Screenshot ${preview.index + 1}`}
-                                className="w-full h-full object-cover"
-                                loading="lazy"
-                              />
-                              <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
-                                <div className="opacity-0 group-hover:opacity-100 transition-opacity bg-white/90 rounded-full p-1.5">
-                                  <Download className="h-3 w-3 text-black" />
+                          {composedPreviews.map((preview) => {
+                            const i = preview.index;
+                            return (
+                              <div
+                                key={i}
+                                data-testid={`screenshot-thumb-${i}`}
+                                className="relative rounded-lg overflow-hidden border border-border/60 bg-muted aspect-[9/19.5]"
+                              >
+                                {/* Image — click opens lightbox */}
+                                <img
+                                  src={preview.dataUrl}
+                                  alt={`Screenshot ${i + 1}`}
+                                  className="w-full h-full object-cover cursor-pointer"
+                                  loading="lazy"
+                                  onClick={() => setLightboxIndex(i)}
+                                />
+
+                                {/* Inline caption editing overlay */}
+                                {editedCaptions[i] !== undefined && (
+                                  <EditableCaptionBadge
+                                    caption={editedCaptions[i]}
+                                    onChange={(val) => {
+                                      const next = [...editedCaptions];
+                                      next[i] = val;
+                                      setEditedCaptions(next);
+                                    }}
+                                  />
+                                )}
+
+                                {/* Index badge */}
+                                <div className="absolute bottom-1 left-1 text-[9px] text-white/80 bg-black/40 px-1 rounded pointer-events-none">
+                                  {i + 1}
                                 </div>
                               </div>
-                              <div className="absolute bottom-1 left-1 text-[9px] text-white/80 bg-black/40 px-1 rounded">
-                                {preview.index + 1}
-                              </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
+
+                        {/* Re-compose button */}
+                        <Button
+                          size="sm"
+                          data-testid="button-recompose-screenshots"
+                          variant="outline"
+                          className="gap-1.5 w-full text-xs"
+                          onClick={() => composePreviewMutation.mutate()}
+                          disabled={composePreviewMutation.isPending}
+                        >
+                          {composePreviewMutation.isPending ? (
+                            <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Recomposing…</>
+                          ) : (
+                            <><RefreshCw className="h-3.5 w-3.5" /> Re-compose with edits</>
+                          )}
+                        </Button>
 
                         {!ascBundleIdInput && (
                           <p className="text-[10px] text-amber-600 dark:text-amber-400 leading-relaxed">
