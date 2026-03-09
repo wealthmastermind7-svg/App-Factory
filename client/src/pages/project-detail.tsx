@@ -12,6 +12,7 @@ import {
   AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { apiRequest } from "@/lib/queryClient";
 import { queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -355,6 +356,40 @@ export default function ProjectDetail() {
   }
 
   const [previewId, setPreviewId] = useState<string | null>(null);
+
+  // Template picker — persisted per project
+  const [selectedTemplate, setSelectedTemplateRaw] = useState<number | 'auto'>(() => {
+    if (!project) return 'auto';
+    try {
+      const saved = localStorage.getItem(`atlas_template_${project.id}`);
+      if (saved === 'auto') return 'auto';
+      const n = parseInt(saved ?? '', 10);
+      return isNaN(n) ? 'auto' : n;
+    } catch { return 'auto'; }
+  });
+
+  function setSelectedTemplate(val: number | 'auto') {
+    setSelectedTemplateRaw(val);
+    if (!project) return;
+    try { localStorage.setItem(`atlas_template_${project.id}`, String(val)); } catch { /* quota */ }
+  }
+
+  const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
+
+  type TemplateThumbnail = { index: number; name: string; dataUrl: string | null };
+  const [templatePreviews, setTemplatePreviews] = useState<TemplateThumbnail[] | null>(null);
+  const [templatePreviewsLoading, setTemplatePreviewsLoading] = useState(false);
+
+  async function loadTemplatePreviews() {
+    if (templatePreviews || templatePreviewsLoading || !project) return;
+    setTemplatePreviewsLoading(true);
+    try {
+      const res = await fetch(`/api/projects/${project.id}/template-previews`);
+      const data = await res.json() as { previews?: TemplateThumbnail[]; error?: string };
+      if (data.previews) setTemplatePreviews(data.previews);
+    } catch { /* ignore */ }
+    setTemplatePreviewsLoading(false);
+  }
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   useEffect(() => {
@@ -471,6 +506,7 @@ export default function ProjectDetail() {
     mutationFn: () =>
       apiRequest("POST", `/api/projects/${project?.id}/compose-preview`, {
         captions: editedCaptions.length > 0 ? editedCaptions : undefined,
+        templateIndex: selectedTemplate === 'auto' ? undefined : selectedTemplate,
       }).then((r) => r.json() as Promise<{ previewId: string; previews: ComposedPreview[]; composedCount: number; error?: string }>),
     onSuccess: (data) => {
       if (data.error) {
@@ -850,6 +886,76 @@ export default function ProjectDetail() {
                   </div>
                 )}
 
+                {/* ── Template picker sheet ───────────────────────────── */}
+                <Sheet open={templatePickerOpen} onOpenChange={setTemplatePickerOpen}>
+                  <SheetContent side="bottom" className="max-h-[85vh] flex flex-col rounded-t-2xl px-4 pb-6">
+                    <SheetHeader className="mb-3 flex-shrink-0">
+                      <SheetTitle className="text-sm font-semibold">Choose Screenshot Template</SheetTitle>
+                      <p className="text-[11px] text-muted-foreground">
+                        All screenshots will use the same template style.
+                      </p>
+                    </SheetHeader>
+
+                    {/* Auto option */}
+                    <button
+                      data-testid="template-option-auto"
+                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg border text-xs transition-colors mb-3 flex-shrink-0 ${selectedTemplate === 'auto' ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-400' : 'border-border bg-muted/30 hover:bg-muted text-foreground'}`}
+                      onClick={() => { setSelectedTemplate('auto'); setTemplatePickerOpen(false); }}
+                    >
+                      <span className="font-semibold">Auto (variety)</span>
+                      <span className="text-muted-foreground text-[10px]">Each screenshot uses a different template</span>
+                      {selectedTemplate === 'auto' && <CheckCircle2 className="h-4 w-4 text-blue-500 flex-shrink-0" />}
+                    </button>
+
+                    {/* Template grid */}
+                    <div className="flex-1 overflow-y-auto [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border">
+                      {templatePreviewsLoading && (
+                        <div className="grid grid-cols-3 gap-2">
+                          {Array.from({ length: 17 }).map((_, i) => (
+                            <div key={i} className="aspect-[9/19.5] rounded-lg bg-muted animate-pulse" />
+                          ))}
+                        </div>
+                      )}
+                      {templatePreviews && !templatePreviewsLoading && (
+                        <div className="grid grid-cols-3 gap-2">
+                          {templatePreviews.map((tpl) => {
+                            const isSelected = selectedTemplate === tpl.index;
+                            return (
+                              <button
+                                key={tpl.index}
+                                data-testid={`template-option-${tpl.index}`}
+                                className={`relative rounded-lg overflow-hidden border-2 transition-all ${isSelected ? 'border-blue-500 shadow-lg shadow-blue-500/20' : 'border-border/40 hover:border-border'}`}
+                                onClick={() => { setSelectedTemplate(tpl.index); setTemplatePickerOpen(false); }}
+                              >
+                                {tpl.dataUrl ? (
+                                  <img
+                                    src={tpl.dataUrl}
+                                    alt={tpl.name}
+                                    className="w-full aspect-[9/19.5] object-cover"
+                                    loading="lazy"
+                                  />
+                                ) : (
+                                  <div className="w-full aspect-[9/19.5] bg-muted flex items-center justify-center">
+                                    <AlertCircle className="h-4 w-4 text-muted-foreground" />
+                                  </div>
+                                )}
+                                <div className={`absolute bottom-0 left-0 right-0 px-1.5 py-1 text-[9px] font-semibold text-center ${isSelected ? 'bg-blue-500 text-white' : 'bg-black/60 text-white/90'}`}>
+                                  {tpl.name}
+                                </div>
+                                {isSelected && (
+                                  <div className="absolute top-1 right-1 bg-blue-500 rounded-full p-0.5">
+                                    <CheckCircle2 className="h-3 w-3 text-white" />
+                                  </div>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </SheetContent>
+                </Sheet>
+
                 <Card data-testid="card-asc-screenshots" className="border-blue-500/30 bg-blue-500/5">
                   <CardHeader className="px-4 pt-4 pb-2">
                     <CardTitle className="text-sm font-semibold flex items-center gap-2">
@@ -936,6 +1042,19 @@ export default function ProjectDetail() {
                             ))}
                           </div>
                         </div>
+                        {/* Template selector */}
+                        <button
+                          data-testid="button-choose-template"
+                          className="w-full flex items-center justify-between px-2.5 py-2 rounded-md border border-border bg-muted/40 hover:bg-muted text-xs transition-colors"
+                          onClick={() => { setTemplatePickerOpen(true); loadTemplatePreviews(); }}
+                        >
+                          <span className="text-muted-foreground">Template</span>
+                          <span className="font-medium text-foreground flex items-center gap-1">
+                            {selectedTemplate === 'auto' ? 'Auto (variety)' : `#${selectedTemplate} · ${['Cinematic','Side Text','Dark Glow','Float Card','Bold Band','Diagonal','Neon','Tilt Right','Duo Phone','Top Bottom','Split Bold','Bubble Bg','Tilt Left','Full Color','Pill Badges','Glass Card','Duo Side'][selectedTemplate as number] ?? ''}`}
+                            <ChevronRight className="h-3 w-3 opacity-50" />
+                          </span>
+                        </button>
+
                         <Button
                           size="sm"
                           data-testid="button-compose-screenshots"

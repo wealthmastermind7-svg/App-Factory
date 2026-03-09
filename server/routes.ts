@@ -11,7 +11,7 @@ import { getEASBuildStatus } from "./integrations/eas";
 import { syncRevenueCatMetrics, setupRevenueCatCatalog } from "./integrations/revenuecat";
 import { submitForASCReview, setupASCMonetization, uploadASCScreenshots } from "./integrations/asc";
 import sharp from "sharp";
-import { composeScreenshots, type ComposedScreenshot } from "./integrations/screenshot-composer";
+import { composeScreenshots, TEMPLATE_NAMES, type ComposedScreenshot } from "./integrations/screenshot-composer";
 import { generateScreenshotCaptions, selectScreensForMarketing, type ScreenshotInput } from "./integrations/screenshot-captions";
 import { getSchedulerStatus, setMaxPerDay, setMaxParallel } from "./scheduler";
 
@@ -421,7 +421,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const project = await storage.getProjectById(req.params.id);
       if (!project) return res.status(404).json({ error: "Not found" });
 
-      const { captions: captionsOverride } = req.body as { captions?: string[] };
+      const { captions: captionsOverride, templateIndex } = req.body as { captions?: string[]; templateIndex?: number };
 
       let screenshotInputs: ScreenshotInput[] = [];
       try {
@@ -468,6 +468,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         appSubtitle,
         project.category ?? "utilities",
         captions,
+        templateIndex,
       );
 
       // Cache full-res buffers
@@ -494,6 +495,80 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.error("[Routes] compose-preview failed:", msg);
+      return res.status(500).json({ error: msg });
+    }
+  });
+
+  // Preview all templates using the first screenshot from the project
+  // Returns array of { index, name, dataUrl } thumbnails for the template picker
+  app.get("/api/projects/:id/template-previews", async (req, res) => {
+    try {
+      const project = await storage.getProjectById(req.params.id);
+      if (!project) return res.status(404).json({ error: "Not found" });
+
+      let screenshotInputs: ScreenshotInput[] = [];
+      try {
+        screenshotInputs = JSON.parse((project as any).stitchScreenshots ?? "[]");
+      } catch { }
+      if (screenshotInputs.length === 0) {
+        return res.status(400).json({ error: "No screenshots available. Run the design pipeline first." });
+      }
+
+      // Use first 2 screenshots (duo-phone templates need a second one)
+      const previewScreens = screenshotInputs.slice(0, 2);
+      const sampleCaption = "Make life easier";
+      const THUMB_W = 310;
+      const CONCURRENCY = 4;
+
+      const logs = await storage.getLogs(project.id);
+      const asoLog = logs.find((l) => l.agent === "MercuryASO" && l.output?.includes("TITLE:"));
+      let appTitle = project.name;
+      if (asoLog?.output) {
+        const m = asoLog.output.match(/TITLE:\s*(.+)/i);
+        if (m) appTitle = m[1].trim().slice(0, 30);
+      }
+
+      const results: { index: number; name: string; dataUrl: string | null }[] = [];
+
+      for (let batch = 0; batch < TEMPLATE_NAMES.length; batch += CONCURRENCY) {
+        const indices = Array.from(
+          { length: Math.min(CONCURRENCY, TEMPLATE_NAMES.length - batch) },
+          (_, j) => batch + j,
+        );
+        const batchResults = await Promise.all(
+          indices.map(async (idx) => {
+            try {
+              const [composed] = await composeScreenshots(
+                previewScreens,
+                appTitle,
+                "",
+                project.category ?? "utilities",
+                [sampleCaption],
+                idx,
+              );
+              const thumb = await sharp(composed.buffer)
+                .resize(THUMB_W, null, { fit: "contain" })
+                .jpeg({ quality: 72 })
+                .toBuffer();
+              return {
+                index: idx,
+                name: TEMPLATE_NAMES[idx],
+                dataUrl: `data:image/jpeg;base64,${thumb.toString("base64")}`,
+              };
+            } catch (err) {
+              console.warn(`[TemplatePreviews] Template ${idx} failed:`, err);
+              return { index: idx, name: TEMPLATE_NAMES[idx], dataUrl: null };
+            }
+          }),
+        );
+        results.push(...batchResults);
+      }
+
+      results.sort((a, b) => a.index - b.index);
+      return res.json({ previews: results });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error("[Routes] template-previews failed:", msg);
       return res.status(500).json({ error: msg });
     }
   });

@@ -987,6 +987,26 @@ const TEMPLATES = [
   tplDuoSideBySide,  // 16 two phones side by side (different screenshots)
 ];
 
+export const TEMPLATE_NAMES: string[] = [
+  "Cinematic",     // 0
+  "Side Text",     // 1
+  "Dark Glow",     // 2
+  "Float Card",    // 3
+  "Bold Band",     // 4
+  "Diagonal",      // 5
+  "Neon",          // 6
+  "Tilt Right",    // 7
+  "Duo Phone",     // 8
+  "Top Bottom",    // 9
+  "Split Bold",    // 10
+  "Bubble Bg",     // 11
+  "Tilt Left",     // 12
+  "Full Color",    // 13
+  "Pill Badges",   // 14
+  "Glass Card",    // 15
+  "Duo Side",      // 16
+];
+
 // ─── Image fetch ─────────────────────────────────────────────────────────
 
 async function fetchImageBuffer(url: string): Promise<Buffer | null> {
@@ -1352,6 +1372,7 @@ export async function composeScreenshots(
   appSubtitle: string,
   category: string,
   captions?: string[],
+  templateIndex?: number,
 ): Promise<ComposedScreenshot[]> {
   const palette = getPaletteForScreens(screenshots, category);
   const results: ComposedScreenshot[] = [];
@@ -1369,7 +1390,10 @@ export async function composeScreenshots(
       const headline = captionText ?? (i === 0 ? appTitle : title);
       const subline = i === 0 ? appSubtitle : "";
 
-      const tplIdx = i % TEMPLATES.length;
+      // If templateIndex is pinned, use it for all; otherwise rotate through templates
+      const tplIdx = templateIndex !== undefined
+        ? templateIndex % TEMPLATES.length
+        : i % TEMPLATES.length;
       const tpl = TEMPLATES[tplIdx](palette, headline, subline, category);
       const { svg, phone, secondPhone, phoneTilt, secondPhoneTilt } = tpl;
 
