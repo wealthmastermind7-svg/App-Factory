@@ -1220,24 +1220,48 @@ export default function ProjectDetail() {
                           )}
                         </Button>
 
-                        {!ascBundleIdInput && (
-                          <p className="text-[10px] text-amber-600 dark:text-amber-400 leading-relaxed">
-                            Set your Bundle ID in the ASO card below before uploading.
-                          </p>
-                        )}
-                        <Button
-                          size="sm"
-                          data-testid="button-upload-previewed"
-                          className="gap-1.5 w-full text-xs bg-emerald-600 hover:bg-emerald-700 text-white border-0"
-                          onClick={() => uploadPreviewedMutation.mutate()}
-                          disabled={uploadPreviewedMutation.isPending}
-                        >
-                          {uploadPreviewedMutation.isPending ? (
-                            <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Uploading to App Store Connect…</>
-                          ) : (
-                            <><Upload className="h-3.5 w-3.5" /> Upload to App Store Connect →</>
-                          )}
-                        </Button>
+                        {(() => {
+                          const hasReplitBuild = !!(project as any).replitLink;
+                          const hasAscBundle = !!ascBundleIdInput && !ascBundleIdInput.startsWith("com.atlas.");
+
+                          if (!hasReplitBuild || !hasAscBundle) {
+                            const missingItems: string[] = [];
+                            if (!hasReplitBuild) missingItems.push("Complete Step 3 (Build in Replit)");
+                            if (!hasAscBundle) missingItems.push("Enter your App Store Connect Bundle ID in Step 4");
+                            return (
+                              <div className="rounded-md border border-border/40 bg-muted/30 px-3 py-2.5 space-y-1.5">
+                                <div className="flex items-center gap-1.5">
+                                  <Lock className="h-3 w-3 text-muted-foreground shrink-0" />
+                                  <p className="text-[10px] font-medium text-muted-foreground">Upload locked</p>
+                                </div>
+                                <ul className="space-y-0.5">
+                                  {missingItems.map((item, idx) => (
+                                    <li key={idx} className="text-[10px] text-muted-foreground flex items-start gap-1">
+                                      <span className="mt-0.5 shrink-0">•</span>
+                                      <span>{item}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <Button
+                              size="sm"
+                              data-testid="button-upload-previewed"
+                              className="gap-1.5 w-full text-xs bg-emerald-600 hover:bg-emerald-700 text-white border-0"
+                              onClick={() => uploadPreviewedMutation.mutate()}
+                              disabled={uploadPreviewedMutation.isPending}
+                            >
+                              {uploadPreviewedMutation.isPending ? (
+                                <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Uploading to App Store Connect…</>
+                              ) : (
+                                <><Upload className="h-3.5 w-3.5" /> Upload to App Store Connect →</>
+                              )}
+                            </Button>
+                          );
+                        })()}
                       </>
                     )}
 
