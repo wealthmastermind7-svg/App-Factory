@@ -1210,8 +1210,20 @@ export default function ProjectDetail() {
                       </div>
                     )}
                     <p className="text-[10px] text-muted-foreground leading-relaxed">
-                      Creates App Store subscriptions ($4.99/mo · $29.99/yr) and configures the full RevenueCat product catalog — entitlement, per-app offering, and packages — in one click.
+                      Creates App Store subscriptions and configures the full RevenueCat product catalog — entitlement, per-app offering, and packages — in one click.
                     </p>
+                    {((project as any).monthlyPrice || (project as any).annualPrice) && (
+                      <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                        <span className="font-medium text-foreground">Pricing from PRD:</span>
+                        <span className="font-mono bg-muted/60 px-1.5 py-0.5 rounded text-indigo-400">
+                          ${((project as any).monthlyPrice ?? 4.99).toFixed(2)}/mo
+                        </span>
+                        <span className="text-muted-foreground/50">·</span>
+                        <span className="font-mono bg-muted/60 px-1.5 py-0.5 rounded text-indigo-400">
+                          ${((project as any).annualPrice ?? 29.99).toFixed(2)}/yr
+                        </span>
+                      </div>
+                    )}
                     {(project as any).rcOfferingKey && (
                       <div className="flex items-center gap-1.5 mt-1">
                         <span className="text-[10px] text-muted-foreground">RC Offering Key:</span>

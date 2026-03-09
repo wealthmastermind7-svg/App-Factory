@@ -203,7 +203,7 @@ async function setSubscriptionAvailability(subId: string, productId: string): Pr
 }
 
 async function setSubscriptionPrice(subId: string, targetPrice: string, productId: string): Promise<void> {
-  // Fetch USD price points, find the tier matching the target price
+  // Fetch USD price points, find the tier matching the target price (or nearest)
   const ppRes = await ascFetch(
     `/subscriptions/${subId}/subscriptionPricePoints?filter[territory]=USA&limit=200`,
   );
@@ -214,9 +214,22 @@ async function setSubscriptionPrice(subId: string, targetPrice: string, productI
   const ppData = await ppRes.json() as {
     data: { id: string; attributes: { customerPrice: string } }[];
   };
-  const pricePoint = ppData.data?.find((pp) => pp.attributes.customerPrice === targetPrice);
+
+  // Exact match first, then snap to nearest available Apple price tier
+  let pricePoint = ppData.data?.find((pp) => pp.attributes.customerPrice === targetPrice);
+  if (!pricePoint && ppData.data?.length > 0) {
+    const priceNum = parseFloat(targetPrice);
+    const sorted = [...ppData.data]
+      .map((pp) => ({ ...pp, diff: Math.abs(parseFloat(pp.attributes.customerPrice) - priceNum) }))
+      .sort((a, b) => a.diff - b.diff);
+    pricePoint = sorted[0];
+    if (pricePoint) {
+      console.log(`[ASC] $${targetPrice} snapped to nearest Apple tier $${pricePoint.attributes.customerPrice} for ${productId}`);
+    }
+  }
+
   if (!pricePoint) {
-    console.warn(`[ASC] Price point $${targetPrice} not found for ${productId} — skipping price`);
+    console.warn(`[ASC] No price point found for ${productId} — skipping price`);
     return;
   }
   const createRes = await ascFetch("/subscriptionPrices", {
@@ -247,11 +260,13 @@ async function addSubscriptionLocalization(
   isMonthly: boolean,
   projectName: string,
   productId: string,
+  monthlyPrice: number,
+  annualPrice: number,
 ): Promise<void> {
   const name = isMonthly ? "Premium Monthly" : "Premium Annual";
   const description = isMonthly
-    ? `Unlock all premium features in ${projectName}. Billed monthly, cancel any time.`
-    : `Full access to all ${projectName} features at our best annual rate. Cancel any time.`;
+    ? `Unlock all premium features in ${projectName} for $${monthlyPrice.toFixed(2)}/month. Cancel any time.`
+    : `Full access to all ${projectName} features for $${annualPrice.toFixed(2)}/year — best value. Cancel any time.`;
   const res = await ascFetch("/subscriptionLocalizations", {
     method: "POST",
     body: JSON.stringify({
@@ -355,10 +370,13 @@ async function completeSubscriptionSetup(
   productId: string,
   projectName: string,
   reviewScreenshotUrl: string | null,
+  monthlyPrice: number,
+  annualPrice: number,
 ): Promise<void> {
   await setSubscriptionAvailability(subId, productId);
-  await setSubscriptionPrice(subId, isMonthly ? "4.99" : "29.99", productId);
-  await addSubscriptionLocalization(subId, isMonthly, projectName, productId);
+  const price = (isMonthly ? monthlyPrice : annualPrice).toFixed(2);
+  await setSubscriptionPrice(subId, price, productId);
+  await addSubscriptionLocalization(subId, isMonthly, projectName, productId, monthlyPrice, annualPrice);
   if (reviewScreenshotUrl) {
     await uploadSubscriptionReviewScreenshot(subId, reviewScreenshotUrl, productId);
   }
@@ -385,6 +403,11 @@ export async function setupASCMonetization(
     }
 
     const bundleId = resolveAscBundleId(project, bundleIdOverride);
+
+    // Per-app prices determined by VegaValidation + NovaPRD agents — fall back to defaults
+    const monthlyPrice: number = (project as any).monthlyPrice ?? 4.99;
+    const annualPrice: number = (project as any).annualPrice ?? 29.99;
+    console.log(`[ASC] Using per-app pricing for ${project.name}: $${monthlyPrice}/mo · $${annualPrice}/yr`);
 
     // Pick the best available screenshot as the subscription review image (last main screen → first screen)
     let reviewScreenshotUrl: string | null = null;
@@ -444,8 +467,8 @@ export async function setupASCMonetization(
       if (existingMonthly && existingAnnual) {
         // Already exist — still run completion steps in case fields are missing
         console.log(`[ASC] Subscriptions already exist — completing any missing fields`);
-        await completeSubscriptionSetup(existingMonthly.id, true, monthlyProductId, project.name, reviewScreenshotUrl);
-        await completeSubscriptionSetup(existingAnnual.id, false, `${bundleId}.premium.annual`, project.name, reviewScreenshotUrl);
+        await completeSubscriptionSetup(existingMonthly.id, true, monthlyProductId, project.name, reviewScreenshotUrl, monthlyPrice, annualPrice);
+        await completeSubscriptionSetup(existingAnnual.id, false, `${bundleId}.premium.annual`, project.name, reviewScreenshotUrl, monthlyPrice, annualPrice);
         return {
           ok: true,
           subscriptionGroupId,
@@ -466,7 +489,7 @@ export async function setupASCMonetization(
               name: "Premium Monthly",
               productId: monthlyProductId,
               subscriptionPeriod: "ONE_MONTH",
-              reviewNote: "7-day free trial, then $4.99/month for full access to all premium features.",
+              reviewNote: `7-day free trial, then $${monthlyPrice.toFixed(2)}/month for full access to all premium features.`,
               groupLevel: 1,
             },
             relationships: {
@@ -486,7 +509,7 @@ export async function setupASCMonetization(
     }
 
     if (monthlySubId) {
-      await completeSubscriptionSetup(monthlySubId, true, monthlyProductId, project.name, reviewScreenshotUrl);
+      await completeSubscriptionSetup(monthlySubId, true, monthlyProductId, project.name, reviewScreenshotUrl, monthlyPrice, annualPrice);
     }
 
     // ── Step 3: Create annual subscription, then complete setup ────────────
@@ -500,7 +523,7 @@ export async function setupASCMonetization(
             name: "Premium Annual",
             productId: annualProductId,
             subscriptionPeriod: "ONE_YEAR",
-            reviewNote: "Full access to all premium features at $29.99/year — best value.",
+            reviewNote: `Full access to all premium features at $${annualPrice.toFixed(2)}/year — best value.`,
             groupLevel: 2,
           },
           relationships: {
@@ -513,7 +536,7 @@ export async function setupASCMonetization(
       const annualData = await createAnnualRes.json() as { data: { id: string } };
       const annualSubId = annualData.data.id;
       console.log(`[ASC] Created annual subscription: ${annualProductId}`);
-      await completeSubscriptionSetup(annualSubId, false, annualProductId, project.name, reviewScreenshotUrl);
+      await completeSubscriptionSetup(annualSubId, false, annualProductId, project.name, reviewScreenshotUrl, monthlyPrice, annualPrice);
     } else {
       const err = await createAnnualRes.text();
       console.warn(`[ASC] Annual subscription failed: ${createAnnualRes.status} ${err}`);
@@ -525,7 +548,7 @@ export async function setupASCMonetization(
       subscriptionGroupId,
       monthlyProductId,
       annualProductId,
-      message: "App Store subscriptions created with pricing, worldwide availability, localization, and review screenshot ($4.99/mo · $29.99/yr)",
+      message: `App Store subscriptions created with pricing, worldwide availability, localization, and review screenshot ($${monthlyPrice.toFixed(2)}/mo · $${annualPrice.toFixed(2)}/yr)`,
     };
   } catch (err) {
     console.error("[ASC] setupASCMonetization error:", err);

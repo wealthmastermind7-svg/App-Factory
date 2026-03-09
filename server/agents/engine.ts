@@ -612,6 +612,54 @@ async function getProjectContext(projectId: string): Promise<string> {
   }
 }
 
+// ── Extract per-app subscription prices from NovaPRD output ──────────────────
+function extractSubscriptionPrices(text: string): { monthly: number; annual: number } {
+  let monthly: number | null = null;
+  let annual: number | null = null;
+
+  // Try to find monthly price
+  const monthlyPatterns = [
+    /\$(\d+\.?\d*)\s*\/\s*(?:month|mo)\b/i,
+    /\$(\d+\.?\d*)\s+(?:per\s+)?month/i,
+    /monthly\s*(?:price|subscription|plan|tier)?[:\s]+\$?\s*(\d+\.?\d*)/i,
+    /(\d+\.?\d*)\s+(?:per|a)\s+month/i,
+    /(\d+\.?\d*)\s*(?:\/mo|\/month)/i,
+  ];
+  for (const pat of monthlyPatterns) {
+    const m = text.match(pat);
+    if (m) {
+      const v = parseFloat(m[1]);
+      if (v >= 0.99 && v <= 99.99) { monthly = v; break; }
+    }
+  }
+
+  // Try to find annual price
+  const annualPatterns = [
+    /\$(\d+\.?\d*)\s*\/\s*(?:year|yr|annual|annually)\b/i,
+    /\$(\d+\.?\d*)\s+(?:per\s+)?(?:year|yr|annual)/i,
+    /annual\s*(?:price|subscription|plan|tier)?[:\s]+\$?\s*(\d+\.?\d*)/i,
+    /yearly\s*(?:price|subscription|plan|tier)?[:\s]+\$?\s*(\d+\.?\d*)/i,
+    /(\d+\.?\d*)\s+(?:per|a)\s+(?:year|yr)/i,
+    /(\d+\.?\d*)\s*(?:\/yr|\/year)/i,
+  ];
+  for (const pat of annualPatterns) {
+    const m = text.match(pat);
+    if (m) {
+      const v = parseFloat(m[1]);
+      if (v >= 4.99 && v <= 999.99) { annual = v; break; }
+    }
+  }
+
+  // If only one was found, derive the other using a ~5× annual/monthly ratio
+  if (monthly !== null && annual === null) annual = Math.round(monthly * 5 * 100) / 100;
+  if (annual !== null && monthly === null) monthly = Math.round((annual / 5) * 100) / 100;
+
+  return {
+    monthly: monthly ?? 4.99,
+    annual: annual ?? 29.99,
+  };
+}
+
 export async function runAgent(project: Project, phase: string): Promise<void> {
   const agentName = agentForPhase[phase] ?? "OrionResearch";
 
@@ -687,6 +735,16 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
       level: "success",
       output,
     });
+
+    // After NovaPRD, extract the per-app subscription price from the output
+    if (phase === "prd") {
+      const prices = extractSubscriptionPrices(output);
+      await storage.updateProject(project.id, {
+        monthlyPrice: prices.monthly,
+        annualPrice: prices.annual,
+      });
+      console.log(`[Engine] Pricing extracted for "${project.name}": $${prices.monthly}/mo · $${prices.annual}/yr`);
+    }
 
     if (phase === "quality") {
       const score = parseQualityScore(output);

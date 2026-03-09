@@ -25,6 +25,8 @@ export const projects = pgTable("projects", {
   stitchScreenshots: text("stitch_screenshots"),
   ascBundleId: text("asc_bundle_id"),
   rcOfferingKey: text("rc_offering_key"),
+  monthlyPrice: real("monthly_price").default(4.99),
+  annualPrice: real("annual_price").default(29.99),
   autopilot: boolean("autopilot").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
