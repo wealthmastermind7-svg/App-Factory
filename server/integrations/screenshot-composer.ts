@@ -650,67 +650,157 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } {
 }
 
 // ─── iPhone bezel frame overlay ──────────────────────────────────────────
+// Realistic iPhone 15 Pro-style housing: metallic side rail, screen cutout via
+// even-odd fill, Dynamic Island, volume/power buttons, specular highlights.
 
-function buildPhoneFrameSvg(px: number, py: number, pw: number, ph: number, cw: number, ch: number): string {
-  const rx = Math.round(pw * 0.09);
-  const strokeW = Math.max(6, Math.round(pw * 0.008));
+function buildPhoneFrameSvg(
+  px: number, py: number, pw: number, ph: number, cw: number, ch: number,
+  tiltTransform?: string,
+): string {
+  // Bezel sizes — px,py,pw,ph is the SCREEN area; housing extends outward
+  const sB = Math.round(pw * 0.048);      // side bezel width
+  const tB = Math.round(pw * 0.118);      // top bezel (Dynamic Island area)
+  const bB = Math.round(pw * 0.065);      // bottom bezel (home indicator)
 
-  const diW = Math.round(pw * 0.26);
-  const diH = Math.round(pw * 0.035);
+  const hx = px - sB, hy = py - tB;
+  const hw = pw + sB * 2, hh = ph + tB + bB;
+  const hrx = Math.round(hw * 0.115);     // housing corner radius (iPhone 15 style)
+  const srx = Math.round(pw * 0.064);     // screen corner radius
+
+  const sid = `fr${Math.abs(px)}x${Math.abs(py)}`;
+
+  // Helper: SVG path for a rounded rect (clockwise)
+  const rrp = (x: number, y: number, w: number, h: number, r: number): string =>
+    `M${x+r},${y} h${w-2*r} a${r},${r},0,0,1,${r},${r} v${h-2*r} a${r},${r},0,0,1,-${r},${r} h${-(w-2*r)} a${r},${r},0,0,1,-${r},-${r} v${-(h-2*r)} a${r},${r},0,0,1,${r},-${r}z`;
+
+  // Dynamic Island (sits inside screen area, top center)
+  const diW = Math.round(pw * 0.285), diH = Math.round(pw * 0.038);
   const diRx = Math.round(diH / 2);
   const diX = px + Math.round((pw - diW) / 2);
-  const diY = py + Math.round(pw * 0.038);
+  const diY = py + Math.round(pw * 0.032);
 
-  const hiW = Math.round(pw * 0.30);
-  const hiH = Math.max(4, Math.round(pw * 0.005));
+  // Home indicator (bottom bezel)
+  const hiW = Math.round(pw * 0.32), hiH = Math.max(5, Math.round(pw * 0.0045));
   const hiRx = Math.round(hiH / 2);
   const hiX = px + Math.round((pw - hiW) / 2);
-  const hiY = py + ph - Math.round(ph * 0.022) - hiH;
+  const hiY = py + ph + Math.round(bB * 0.54);
 
-  const innerInset = strokeW + 2;
-  const sid = `fr_${px}_${py}`;
+  // Side buttons (protrude outward from housing)
+  const btnW = Math.round(sB * 0.52);
+  const btnH = Math.round(hh * 0.066);
+  const silH = Math.round(hh * 0.026);
+  const lX = hx - btnW + 2;                             // left side
+  const silY = hy + Math.round(hh * 0.128);
+  const volUY = hy + Math.round(hh * 0.220);
+  const volDY = volUY + btnH + Math.round(hh * 0.028);
+  const rX = hx + hw - 2;                               // right side
+  const pwrH = Math.round(hh * 0.098);
+  const pwrY = hy + Math.round(hh * 0.215);
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${cw}" height="${ch}">
-  <defs>
-    <linearGradient id="${sid}_sh" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="rgba(255,255,255,0.18)"/>
-      <stop offset="40%" stop-color="rgba(255,255,255,0.04)"/>
-      <stop offset="100%" stop-color="rgba(0,0,0,0.10)"/>
+  const defs = `
+    <linearGradient id="${sid}mg" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%"   stop-color="#3d3d3f"/>
+      <stop offset="10%"  stop-color="#2a2a2c"/>
+      <stop offset="48%"  stop-color="#1a1a1c"/>
+      <stop offset="90%"  stop-color="#2a2a2c"/>
+      <stop offset="100%" stop-color="#3d3d3f"/>
     </linearGradient>
-    <clipPath id="${sid}_clip">
-      <rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="${rx}" ry="${rx}"/>
-    </clipPath>
-    <filter id="${sid}_shadow" x="-15%" y="-8%" width="130%" height="120%">
-      <feDropShadow dx="0" dy="40" stdDeviation="50" flood-color="rgba(0,0,0,0.55)"/>
-    </filter>
-  </defs>
-  <rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="${rx}" ry="${rx}"
-        fill="none" filter="url(#${sid}_shadow)"/>
-  <rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="${rx}" ry="${rx}"
-        fill="url(#${sid}_sh)" clip-path="url(#${sid}_clip)"/>
-  <rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="${rx}" ry="${rx}"
-        fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="${strokeW}"/>
-  <rect x="${px + innerInset}" y="${py + innerInset}" width="${pw - innerInset * 2}" height="${ph - innerInset * 2}"
-        rx="${Math.max(0, rx - innerInset)}" ry="${Math.max(0, rx - innerInset)}"
-        fill="none" stroke="rgba(0,0,0,0.30)" stroke-width="${Math.max(3, strokeW - 2)}"/>
+    <linearGradient id="${sid}mv" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%"   stop-color="rgba(255,255,255,0.14)"/>
+      <stop offset="28%"  stop-color="rgba(255,255,255,0.03)"/>
+      <stop offset="72%"  stop-color="rgba(0,0,0,0.06)"/>
+      <stop offset="100%" stop-color="rgba(0,0,0,0.22)"/>
+    </linearGradient>
+    <radialGradient id="${sid}sv" cx="50%" cy="50%" r="68%" gradientUnits="objectBoundingBox">
+      <stop offset="76%" stop-color="rgba(0,0,0,0)"/>
+      <stop offset="100%" stop-color="rgba(0,0,0,0.42)"/>
+    </radialGradient>
+    <radialGradient id="${sid}gl" cx="0%" cy="0%" r="100%" gradientUnits="objectBoundingBox">
+      <stop offset="0%"   stop-color="rgba(255,255,255,0.13)"/>
+      <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+    </radialGradient>
+    <linearGradient id="${sid}btn" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%"   stop-color="#2e2e30"/>
+      <stop offset="50%"  stop-color="#3a3a3c"/>
+      <stop offset="100%" stop-color="#2e2e30"/>
+    </linearGradient>
+    <filter id="${sid}drop" x="-28%" y="-14%" width="156%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="32" result="blur"/>
+      <feOffset dx="0" dy="36" result="off"/>
+      <feFlood flood-color="rgba(0,0,0,0.58)" result="clr"/>
+      <feComposite in="clr" in2="off" operator="in" result="shad"/>
+      <feMerge><feMergeNode in="shad"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>`;
+
+  const els = `
+  <!-- Drop shadow ghost -->
+  <path d="${rrp(hx, hy, hw, hh, hrx)}" fill="rgba(0,0,0,0.0)" filter="url(#${sid}drop)"/>
+
+  <!-- Housing body: even-odd donut (housing path + screen path = punch-out) -->
+  <path d="${rrp(hx, hy, hw, hh, hrx)} ${rrp(px, py, pw, ph, srx)}" fill-rule="evenodd" fill="url(#${sid}mg)"/>
+  <!-- Vertical shading overlay on housing -->
+  <path d="${rrp(hx, hy, hw, hh, hrx)} ${rrp(px, py, pw, ph, srx)}" fill-rule="evenodd" fill="url(#${sid}mv)"/>
+
+  <!-- Outer housing rim highlight -->
+  <rect x="${hx}" y="${hy}" width="${hw}" height="${hh}" rx="${hrx}" ry="${hrx}"
+        fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.8"/>
+  <!-- Inner housing rim shadow -->
+  <rect x="${hx+2}" y="${hy+2}" width="${hw-4}" height="${hh-4}" rx="${hrx-1}" ry="${hrx-1}"
+        fill="none" stroke="rgba(0,0,0,0.38)" stroke-width="1.5"/>
+
+  <!-- Screen edge inner shadow -->
+  <rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="${srx}" ry="${srx}"
+        fill="none" stroke="rgba(0,0,0,0.62)" stroke-width="3"/>
+  <!-- Screen vignette (edges slightly darker) -->
+  <rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="${srx}" ry="${srx}"
+        fill="url(#${sid}sv)"/>
+  <!-- Screen glass highlight (top-left shimmer) -->
+  <rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="${srx}" ry="${srx}"
+        fill="url(#${sid}gl)"/>
+
+  <!-- Dynamic Island -->
   <rect x="${diX}" y="${diY}" width="${diW}" height="${diH}" rx="${diRx}" ry="${diRx}"
-        fill="black"/>
+        fill="#000000"/>
+  <rect x="${diX + Math.round(diW*0.22)}" y="${diY + 2}" width="${Math.round(diW*0.3)}"
+        height="${Math.round(diH*0.3)}" rx="2" fill="rgba(255,255,255,0.15)"/>
+
+  <!-- Home indicator bar -->
   <rect x="${hiX}" y="${hiY}" width="${hiW}" height="${hiH}" rx="${hiRx}" ry="${hiRx}"
-        fill="rgba(255,255,255,0.55)"/>
+        fill="rgba(255,255,255,0.48)"/>
+
+  <!-- Silent switch (left) -->
+  <rect x="${lX}" y="${silY}" width="${btnW}" height="${silH}" rx="2" fill="url(#${sid}btn)"/>
+  <rect x="${lX}" y="${silY}" width="${btnW}" height="${silH}" rx="2" fill="none"
+        stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+  <!-- Volume up (left) -->
+  <rect x="${lX}" y="${volUY}" width="${btnW}" height="${btnH}" rx="2" fill="url(#${sid}btn)"/>
+  <rect x="${lX}" y="${volUY}" width="${btnW}" height="${btnH}" rx="2" fill="none"
+        stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+  <!-- Volume down (left) -->
+  <rect x="${lX}" y="${volDY}" width="${btnW}" height="${btnH}" rx="2" fill="url(#${sid}btn)"/>
+  <rect x="${lX}" y="${volDY}" width="${btnW}" height="${btnH}" rx="2" fill="none"
+        stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+  <!-- Power button (right) -->
+  <rect x="${rX}" y="${pwrY}" width="${btnW}" height="${pwrH}" rx="2" fill="url(#${sid}btn)"/>
+  <rect x="${rX}" y="${pwrY}" width="${btnW}" height="${pwrH}" rx="2" fill="none"
+        stroke="rgba(255,255,255,0.12)" stroke-width="1"/>`;
+
+  const inner = tiltTransform ? `<g transform="${tiltTransform}">${els}</g>` : els;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${cw}" height="${ch}">
+  <defs>${defs}
+  </defs>${inner}
 </svg>`;
 }
 
-// ─── 3D-Tilt helper: returns an SVG matrix transform string for mild Y-axis perspective tilt ──
-// scaleX slightly narrowed, small shear-Y, translateX to re-centre
+// ─── 3D-Tilt helper: returns an SVG matrix transform string for dramatic Y-axis perspective tilt ──
+// Higher shearX/lower sx = more aggressive 3D slant; sy slightly compressed for depth illusion.
 function matrixTilt(px: number, py: number, pw: number, ph: number, dir: "left" | "right"): string {
-  // Perspective coefficients — subtle so phones still look natural
-  const sx = 0.91;
-  const shearX = dir === "right" ? 0.08 : -0.08;
-  const shearY = dir === "right" ? -0.02 : 0.02;
-  const sy = 0.97;
+  const sx = 0.84;
+  const shearX = dir === "right" ? 0.145 : -0.145;
+  const shearY = dir === "right" ? -0.045 : 0.045;
+  const sy = 0.96;
   const cx = px + pw / 2;
   const cy = py + ph / 2;
-  // Translate to origin, apply matrix, translate back
   const tx = cx - sx * cx - shearX * cy;
   const ty = cy - shearY * cx - sy * cy;
   return `matrix(${sx},${shearY},${shearX},${sy},${tx.toFixed(1)},${ty.toFixed(1)})`;
@@ -722,42 +812,10 @@ function matrixTilt(px: number, py: number, pw: number, ph: number, dir: "left" 
 export const STITCH_CANVAS_W = 1242;
 export const STITCH_CANVAS_H = 2688;
 
-function buildStitchFrameSvg(
-  cw: number,
-  ch: number,
-  px: number,
-  py: number,
-  pw: number,
-  ph: number,
-): string {
-  const rx = Math.round(pw * 0.09);
-  const strokeW = Math.max(6, Math.round(pw * 0.010));
-
-  const diW = Math.round(pw * 0.28);
-  const diH = Math.round(pw * 0.038);
-  const diRx = Math.round(diH / 2);
-  const diX = px + Math.round((pw - diW) / 2);
-  const diY = py + Math.round(pw * 0.042);
-
-  const hiW = Math.round(pw * 0.28);
-  const hiH = Math.max(4, Math.round(pw * 0.006));
-  const hiRx = Math.round(hiH / 2);
-  const hiX = px + Math.round((pw - hiW) / 2);
-  const hiY = py + ph - Math.round(ph * 0.020) - hiH;
-
-  const innerInset = strokeW + 2;
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${cw}" height="${ch}">
-  <rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="${rx}" ry="${rx}"
-        fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="${strokeW}"/>
-  <rect x="${px + innerInset}" y="${py + innerInset}" width="${pw - innerInset * 2}" height="${ph - innerInset * 2}"
-        rx="${Math.max(0, rx - innerInset)}" ry="${Math.max(0, rx - innerInset)}"
-        fill="none" stroke="rgba(0,0,0,0.40)" stroke-width="${Math.max(3, strokeW - 2)}"/>
-  <rect x="${diX}" y="${diY}" width="${diW}" height="${diH}" rx="${diRx}" ry="${diRx}"
-        fill="black"/>
-  <rect x="${hiX}" y="${hiY}" width="${hiW}" height="${hiH}" rx="${hiRx}" ry="${hiRx}"
-        fill="rgba(255,255,255,0.50)"/>
-</svg>`;
+// buildStitchFrameSvg — delegates to the shared realistic iPhone frame builder.
+// px,py,pw,ph are the SCREEN area; housing is computed outward from those bounds.
+function buildStitchFrameSvg(cw: number, ch: number, px: number, py: number, pw: number, ph: number): string {
+  return buildPhoneFrameSvg(px, py, pw, ph, cw, ch);
 }
 
 function buildStitchBackgroundSvg(
@@ -808,14 +866,20 @@ export async function composeStitchScreenshots(
   const CW = STITCH_CANVAS_W;
   const CH = STITCH_CANVAS_H;
 
-  const hPad = Math.round(CW * 0.065);
-  const phoneW = CW - hPad * 2;
-  const phoneH = Math.round(phoneW / 0.462);
-  const phoneX = hPad;
-  const topPad = Math.round(CH * 0.035);
-  const phoneY = topPad;
+  // Screen area dimensions — buildPhoneFrameSvg will add housing outward from these.
+  // Use ~77% of canvas width so the housing (+ side buttons) fits within CW.
+  const screenW = Math.round(CW * 0.77);   // ≈ 956px
+  const screenH = Math.round(screenW / 0.462);
 
-  const captionAreaY = phoneY + phoneH + 20;
+  // Top bezel height (matching formula in buildPhoneFrameSvg)
+  const topBezelH = Math.round(screenW * 0.118);
+  // Position screen so housing top sits at ~30px from canvas top
+  const screenX = Math.round((CW - screenW) / 2);
+  const screenY = topBezelH + 30;
+
+  // Bottom of housing = screenY + screenH + botBezel; caption starts below that
+  const botBezelH = Math.round(screenW * 0.065);
+  const captionAreaY = screenY + screenH + botBezelH + 24;
 
   const results: ComposedScreenshot[] = [];
 
@@ -835,26 +899,17 @@ export async function composeStitchScreenshots(
 
       const layers: sharp.OverlayOptions[] = [{ input: bgBuf, left: 0, top: 0 }];
 
-      const bezelInset = Math.round(phoneW * 0.012);
-      const screenX = phoneX + bezelInset;
-      const screenY = phoneY + bezelInset;
-      const screenW = phoneW - bezelInset * 2;
-      const screenH = phoneH - bezelInset * 2;
-
       const mockupRaw = await fetchImageBuffer(url);
       if (mockupRaw) {
+        const scrRx = Math.round(screenW * 0.064);
         const resized = await sharp(mockupRaw)
-          .resize(screenW, screenH, {
-            fit: "cover",
-            position: "top",
-          })
+          .resize(screenW, screenH, { fit: "cover", position: "top" })
           .png()
           .toBuffer();
 
-        const innerRx = Math.max(0, Math.round(phoneW * 0.09) - bezelInset);
         const clipMask = Buffer.from(
           `<svg xmlns="http://www.w3.org/2000/svg" width="${screenW}" height="${screenH}">
-            <rect width="${screenW}" height="${screenH}" rx="${innerRx}" ry="${innerRx}" fill="white"/>
+            <rect width="${screenW}" height="${screenH}" rx="${scrRx}" ry="${scrRx}" fill="white"/>
           </svg>`
         );
         const clipped = await sharp(resized)
@@ -865,7 +920,8 @@ export async function composeStitchScreenshots(
         layers.push({ input: clipped, left: screenX, top: screenY });
       }
 
-      const frameSvg = buildStitchFrameSvg(CW, CH, phoneX, phoneY, phoneW, phoneH);
+      // Use the full realistic iPhone frame (housing extends outward from screen bounds)
+      const frameSvg = buildStitchFrameSvg(CW, CH, screenX, screenY, screenW, screenH);
       const frameBuf = await sharp(Buffer.from(frameSvg)).png().toBuffer();
       layers.push({ input: frameBuf, left: 0, top: 0 });
 
@@ -893,12 +949,21 @@ async function compositePhone(
   const mockupRaw = await fetchImageBuffer(url);
   if (!mockupRaw) return;
 
-  const phoneBg = hexToRgb(phone.bgHex);
+  // Resize to fill screen area (cover = crop to fill, no letterbox)
   const resized = await sharp(mockupRaw)
-    .resize(phone.w, phone.h, {
-      fit: "contain",
-      background: { r: phoneBg.r, g: phoneBg.g, b: phoneBg.b, alpha: 0 },
-    })
+    .resize(phone.w, phone.h, { fit: "cover", position: "top" })
+    .png()
+    .toBuffer();
+
+  // Clip screenshot to rounded screen corners
+  const scrRx = Math.round(phone.w * 0.064);
+  const clipMask = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${phone.w}" height="${phone.h}">
+      <rect width="${phone.w}" height="${phone.h}" rx="${scrRx}" ry="${scrRx}" fill="white"/>
+    </svg>`
+  );
+  const clipped = await sharp(resized)
+    .composite([{ input: clipMask, blend: "dest-in" }])
     .png()
     .toBuffer();
 
@@ -906,15 +971,14 @@ async function compositePhone(
   const clampedTop = Math.max(0, Math.min(phone.y, CANVAS_H - 1));
 
   if (tiltDir) {
-    // Wrap the resized phone in an SVG that applies the matrix tilt
     const transform = matrixTilt(phone.x, phone.y, phone.w, phone.h, tiltDir);
     const tiltSvg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${CANVAS_W}" height="${CANVAS_H}">
-      <image href="data:image/png;base64,${resized.toString("base64")}" x="${phone.x}" y="${phone.y}" width="${phone.w}" height="${phone.h}" transform="${transform}"/>
+      <image href="data:image/png;base64,${clipped.toString("base64")}" x="${phone.x}" y="${phone.y}" width="${phone.w}" height="${phone.h}" transform="${transform}"/>
     </svg>`;
     const tiltBuf = await sharp(Buffer.from(tiltSvg)).png().toBuffer();
     layers.push({ input: tiltBuf, left: 0, top: 0 });
   } else {
-    layers.push({ input: resized, left: clampedLeft, top: clampedTop });
+    layers.push({ input: clipped, left: clampedLeft, top: clampedTop });
   }
 }
 
@@ -949,32 +1013,34 @@ export async function composeScreenshots(
       const layers: sharp.OverlayOptions[] = [{ input: svgBuf, left: 0, top: 0 }];
 
       if (tplFn === tplDuoPhone) {
-        // DuoPhone: render back phone first (smaller, behind), then front phone on top
-        const backW = Math.round(phone.w * (0.75 / 0.85)); // back phone from template
+        // DuoPhone: back phone tilted right (receding), front phone tilted left (toward viewer)
+        const backW = Math.round(phone.w * (0.75 / 0.85));
         const backH = Math.round(backW / 0.462);
         const backX = Math.round(CANVAS_W * 0.48);
         const backY = phone.y + Math.round(phone.h * 0.08);
         const backPhone: PhoneRegion = { x: backX, y: backY, w: backW, h: backH, bgHex: phone.bgHex };
 
-        // Back phone at 80% opacity — render as slightly dimmed
-        await compositePhone(url, backPhone, layers);
-        const backFrameSvg = buildPhoneFrameSvg(backX, backY, backW, backH, CANVAS_W, CANVAS_H);
+        const backTilt = matrixTilt(backX, backY, backW, backH, "right");
+        await compositePhone(url, backPhone, layers, "right");
+        const backFrameSvg = buildPhoneFrameSvg(backX, backY, backW, backH, CANVAS_W, CANVAS_H, backTilt);
         const backFrameBuf = await sharp(Buffer.from(backFrameSvg)).png().toBuffer();
         layers.push({ input: backFrameBuf, left: 0, top: 0 });
 
-        // Front phone
-        await compositePhone(url, phone, layers);
-        const frontFrameSvg = buildPhoneFrameSvg(phone.x, phone.y, phone.w, phone.h, CANVAS_W, CANVAS_H);
+        // Front phone — slight left tilt toward the viewer
+        const frontTilt = matrixTilt(phone.x, phone.y, phone.w, phone.h, "left");
+        await compositePhone(url, phone, layers, "left");
+        const frontFrameSvg = buildPhoneFrameSvg(phone.x, phone.y, phone.w, phone.h, CANVAS_W, CANVAS_H, frontTilt);
         const frontFrameBuf = await sharp(Buffer.from(frontFrameSvg)).png().toBuffer();
         layers.push({ input: frontFrameBuf, left: 0, top: 0 });
       } else if (tplFn === tplTiltRight) {
-        // TiltRight: apply perspective tilt transform
+        // TiltRight: same matrix transform applied to both the image and the frame
+        const tiltTransform = matrixTilt(phone.x, phone.y, phone.w, phone.h, "right");
         await compositePhone(url, phone, layers, "right");
-        const frameSvg = buildPhoneFrameSvg(phone.x, phone.y, phone.w, phone.h, CANVAS_W, CANVAS_H);
+        const frameSvg = buildPhoneFrameSvg(phone.x, phone.y, phone.w, phone.h, CANVAS_W, CANVAS_H, tiltTransform);
         const frameBuf = await sharp(Buffer.from(frameSvg)).png().toBuffer();
         layers.push({ input: frameBuf, left: 0, top: 0 });
       } else {
-        // Standard single phone
+        // Standard single phone (no tilt)
         await compositePhone(url, phone, layers);
         const frameSvg = buildPhoneFrameSvg(phone.x, phone.y, phone.w, phone.h, CANVAS_W, CANVAS_H);
         const frameBuf = await sharp(Buffer.from(frameSvg)).png().toBuffer();
