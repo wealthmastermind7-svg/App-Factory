@@ -549,13 +549,15 @@ function tplTiltRight(p: Palette, headline: string, subline: string, category: s
   const phoneX = Math.round(W * 0.06);
   const phoneY = Math.round((H - phoneH) / 2) + 40;
 
-  const titleLines = wrapText(headline, 14);
-  const titleSize = titleLines.length > 2 ? 100 : 118;
-  const titleX = Math.round(W * 0.60);
+  // Text panel: right 44% of canvas — center text within it to prevent overflow
+  const panelLeft = Math.round(W * 0.56);
+  const panelCX = Math.round((panelLeft + W) / 2);  // ~969
+  const titleLines = wrapText(headline, 9);
+  const titleSize = titleLines.length > 2 ? 88 : 96;
   const titleY = Math.round(H * 0.24);
 
   const titleSvg = titleLines.map((l, i) =>
-    `<text x="${titleX}" y="${titleY + i * titleSize * 1.08}" font-size="${titleSize}" font-weight="900" fill="white" text-anchor="start" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="-3">${esc(l)}</text>`
+    `<text x="${panelCX}" y="${titleY + i * titleSize * 1.08}" font-size="${titleSize}" font-weight="900" fill="white" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="-3">${esc(l)}</text>`
   ).join("\n");
 
   const catY = Math.round(H * 0.14);
@@ -572,14 +574,15 @@ function tplTiltRight(p: Palette, headline: string, subline: string, category: s
       <stop offset="0%" stop-color="${hexAlpha(p.primary, 0.35)}"/>
       <stop offset="100%" stop-color="transparent"/>
     </radialGradient>
+    <clipPath id="clipTR"><rect x="${panelLeft}" y="0" width="${W - panelLeft}" height="${H}"/></clipPath>
   </defs>
   <rect width="${W}" height="${H}" fill="url(#g7)"/>
   <rect width="${W}" height="${H}" fill="url(#glow7)"/>
-  <rect x="${titleX - 16}" y="${catY - 22}" width="200" height="38" rx="19" fill="${hexAlpha("#ffffff", 0.15)}"/>
-  <text x="${titleX - 8}" y="${catY}" font-size="20" font-weight="700" fill="white" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="4">${esc(category.toUpperCase())}</text>
-  ${titleSvg}
-  <rect x="${titleX - 16}" y="${subY - titleSize * 0.95}" width="${Math.round(W * 0.38)}" height="4" rx="2" fill="${hexAlpha(p.accent, 0.6)}"/>
-  ${subline ? `<text x="${titleX}" y="${subY}" font-size="34" font-weight="400" fill="${hexAlpha("#ffffff", 0.7)}" font-family="'Helvetica Neue',Arial,sans-serif">${esc(subline)}</text>` : ""}
+  <rect x="${panelLeft + 8}" y="${catY - 22}" width="200" height="38" rx="19" fill="${hexAlpha("#ffffff", 0.15)}"/>
+  <text x="${panelLeft + 16}" y="${catY}" font-size="20" font-weight="700" fill="white" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="4">${esc(category.toUpperCase())}</text>
+  <g clip-path="url(#clipTR)">${titleSvg}</g>
+  <rect x="${panelLeft + 8}" y="${subY - titleSize * 0.95}" width="${Math.round(W * 0.38)}" height="4" rx="2" fill="${hexAlpha(p.accent, 0.6)}"/>
+  ${subline ? `<text x="${panelCX}" y="${subY}" font-size="34" font-weight="400" fill="${hexAlpha("#ffffff", 0.7)}" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif">${esc(subline)}</text>` : ""}
   <circle cx="${Math.round(W * 0.22)}" cy="${H - 180}" r="180" fill="${hexAlpha(p.primary, 0.12)}"/>
 </svg>`;
 
@@ -649,12 +652,14 @@ function tplTiltLeft(p: Palette, headline: string, subline: string, category: st
   const phoneX = Math.round(W * 0.37);
   const phoneY = Math.round((H - phoneH) / 2) + 40;
 
-  const titleLines = wrapText(headline, 14);
-  const titleSize = titleLines.length > 2 ? 100 : 118;
-  const titleX = Math.round(W * 0.03);
+  // Text panel: left 36% of canvas — center text within it to prevent overflow
+  const panelRight = Math.round(W * 0.36);
+  const panelCX = Math.round(panelRight / 2);  // ~224
+  const titleLines = wrapText(headline, 9);
+  const titleSize = titleLines.length > 2 ? 84 : 92;
   const titleY = Math.round(H * 0.24);
   const titleSvg = titleLines.map((l, i) =>
-    `<text x="${titleX}" y="${titleY + i * titleSize * 1.08}" font-size="${titleSize}" font-weight="900" fill="white" text-anchor="start" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="-3">${esc(l)}</text>`
+    `<text x="${panelCX}" y="${titleY + i * titleSize * 1.08}" font-size="${titleSize}" font-weight="900" fill="white" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="-3">${esc(l)}</text>`
   ).join("\n");
   const catY = Math.round(H * 0.14);
   const subY = titleY + titleLines.length * titleSize * 1.08 + 44;
@@ -669,14 +674,15 @@ function tplTiltLeft(p: Palette, headline: string, subline: string, category: st
       <stop offset="0%" stop-color="${hexAlpha(p.primary, 0.35)}"/>
       <stop offset="100%" stop-color="transparent"/>
     </radialGradient>
+    <clipPath id="clipTL"><rect x="0" y="0" width="${panelRight}" height="${H}"/></clipPath>
   </defs>
   <rect width="${W}" height="${H}" fill="url(#g9)"/>
   <rect width="${W}" height="${H}" fill="url(#glow9)"/>
-  <rect x="${titleX}" y="${catY - 22}" width="200" height="38" rx="19" fill="${hexAlpha("#ffffff", 0.15)}"/>
-  <text x="${titleX + 8}" y="${catY}" font-size="20" font-weight="700" fill="white" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="4">${esc(category.toUpperCase())}</text>
-  ${titleSvg}
-  <rect x="${titleX}" y="${subY - titleSize * 0.95}" width="${Math.round(W * 0.38)}" height="4" rx="2" fill="${hexAlpha(p.accent, 0.6)}"/>
-  ${subline ? `<text x="${titleX}" y="${subY}" font-size="34" font-weight="400" fill="${hexAlpha("#ffffff", 0.7)}" font-family="'Helvetica Neue',Arial,sans-serif">${esc(subline)}</text>` : ""}
+  <rect x="16" y="${catY - 22}" width="200" height="38" rx="19" fill="${hexAlpha("#ffffff", 0.15)}"/>
+  <text x="24" y="${catY}" font-size="20" font-weight="700" fill="white" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="4">${esc(category.toUpperCase())}</text>
+  <g clip-path="url(#clipTL)">${titleSvg}</g>
+  <rect x="16" y="${subY - titleSize * 0.95}" width="${Math.round(W * 0.34)}" height="4" rx="2" fill="${hexAlpha(p.accent, 0.6)}"/>
+  ${subline ? `<text x="${panelCX}" y="${subY}" font-size="34" font-weight="400" fill="${hexAlpha("#ffffff", 0.7)}" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif">${esc(subline)}</text>` : ""}
   <circle cx="${Math.round(W * 0.78)}" cy="${H - 180}" r="180" fill="${hexAlpha(p.primary, 0.12)}"/>
 </svg>`;
   return { svg, phone: { x: phoneX, y: phoneY, w: phoneW, h: phoneH, bgHex: p.dark }, phoneTilt: "left" };

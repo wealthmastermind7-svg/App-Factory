@@ -107,7 +107,7 @@ function EditableCaptionBadge({
   if (editing) {
     return (
       <div
-        className="absolute top-2 left-2 right-2 z-20"
+        className="absolute top-2 left-2 right-2 z-20 flex gap-1"
         onClick={(e) => e.stopPropagation()}
       >
         <input
@@ -120,10 +120,18 @@ function EditableCaptionBadge({
             if (e.key === "Enter") commit();
             if (e.key === "Escape") { setDraft(caption); setEditing(false); }
           }}
-          className="w-full text-center text-[11px] font-bold bg-black/80 text-white rounded-full px-3 py-1.5 outline-none border border-white/40 placeholder:text-white/50"
+          className="flex-1 min-w-0 text-center text-[11px] font-bold bg-black/85 text-white rounded-full px-3 py-1.5 outline-none border border-white/40 placeholder:text-white/50"
           placeholder="Enter caption…"
           data-testid="input-caption-overlay"
         />
+        <button
+          onMouseDown={(e) => { e.preventDefault(); commit(); }}
+          className="flex-shrink-0 bg-white/90 hover:bg-white text-black rounded-full w-7 h-7 flex items-center justify-center"
+          data-testid="button-caption-done"
+          aria-label="Save caption"
+        >
+          <CheckCircle2 className="h-4 w-4" />
+        </button>
       </div>
     );
   }
@@ -133,8 +141,8 @@ function EditableCaptionBadge({
       className="absolute top-2 left-2 right-2 z-20 flex justify-center"
       onClick={(e) => { e.stopPropagation(); setEditing(true); }}
     >
-      <div className="group/badge flex items-center gap-1.5 bg-black/60 hover:bg-black/80 backdrop-blur-sm text-white rounded-full px-3 py-1.5 cursor-text max-w-full transition-colors">
-        <span className="text-[11px] font-bold leading-tight truncate max-w-[140px]">{caption || "Click to edit"}</span>
+      <div className="group/badge flex items-center gap-1.5 bg-black/60 hover:bg-black/80 backdrop-blur-sm text-white rounded-2xl px-3 py-1.5 cursor-text max-w-[calc(100%-8px)] transition-colors">
+        <span className="text-[11px] font-bold leading-tight text-center break-words line-clamp-2">{caption || "Click to edit"}</span>
         <Pencil className="h-2.5 w-2.5 flex-shrink-0 opacity-40 group-hover/badge:opacity-100 transition-opacity" />
       </div>
     </div>
