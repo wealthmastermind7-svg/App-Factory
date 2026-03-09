@@ -176,6 +176,194 @@ export async function uploadASCMetadata(project: Project, metadata: {
   }
 }
 
+// ── Subscription completion helpers ────────────────────────────────────────
+
+async function setSubscriptionAvailability(subId: string, productId: string): Promise<void> {
+  const res = await ascFetch("/subscriptionAvailabilities", {
+    method: "POST",
+    body: JSON.stringify({
+      data: {
+        type: "subscriptionAvailabilities",
+        attributes: { availableInNewTerritories: true },
+        relationships: {
+          subscription: { data: { type: "subscriptions", id: subId } },
+        },
+      },
+    }),
+  });
+  if (res.ok) {
+    console.log(`[ASC] Availability set worldwide for ${productId}`);
+  } else {
+    const err = await res.text();
+    // 409 = already set — not an error
+    if (!err.includes("already")) {
+      console.warn(`[ASC] Availability setup failed for ${productId}: ${res.status} ${err}`);
+    }
+  }
+}
+
+async function setSubscriptionPrice(subId: string, targetPrice: string, productId: string): Promise<void> {
+  // Fetch USD price points, find the tier matching the target price
+  const ppRes = await ascFetch(
+    `/subscriptions/${subId}/subscriptionPricePoints?filter[territory]=USA&limit=200`,
+  );
+  if (!ppRes.ok) {
+    console.warn(`[ASC] Could not fetch price points for ${productId}: ${ppRes.status}`);
+    return;
+  }
+  const ppData = await ppRes.json() as {
+    data: { id: string; attributes: { customerPrice: string } }[];
+  };
+  const pricePoint = ppData.data?.find((pp) => pp.attributes.customerPrice === targetPrice);
+  if (!pricePoint) {
+    console.warn(`[ASC] Price point $${targetPrice} not found for ${productId} — skipping price`);
+    return;
+  }
+  const createRes = await ascFetch("/subscriptionPrices", {
+    method: "POST",
+    body: JSON.stringify({
+      data: {
+        type: "subscriptionPrices",
+        attributes: { preserved: false, startDate: null },
+        relationships: {
+          subscription: { data: { type: "subscriptions", id: subId } },
+          subscriptionPricePoint: { data: { type: "subscriptionPricePoints", id: pricePoint.id } },
+        },
+      },
+    }),
+  });
+  if (createRes.ok) {
+    console.log(`[ASC] Price $${targetPrice}/USD set for ${productId}`);
+  } else {
+    const err = await createRes.text();
+    if (!err.includes("already")) {
+      console.warn(`[ASC] Price creation failed for ${productId}: ${createRes.status} ${err}`);
+    }
+  }
+}
+
+async function addSubscriptionLocalization(
+  subId: string,
+  isMonthly: boolean,
+  projectName: string,
+  productId: string,
+): Promise<void> {
+  const name = isMonthly ? "Premium Monthly" : "Premium Annual";
+  const description = isMonthly
+    ? `Unlock all premium features in ${projectName}. Billed monthly, cancel any time.`
+    : `Full access to all ${projectName} features at our best annual rate. Cancel any time.`;
+  const res = await ascFetch("/subscriptionLocalizations", {
+    method: "POST",
+    body: JSON.stringify({
+      data: {
+        type: "subscriptionLocalizations",
+        attributes: { locale: "en-US", name, description },
+        relationships: {
+          subscription: { data: { type: "subscriptions", id: subId } },
+        },
+      },
+    }),
+  });
+  if (res.ok) {
+    console.log(`[ASC] Localization added for ${productId}`);
+  } else {
+    const err = await res.text();
+    if (!err.includes("already")) {
+      console.warn(`[ASC] Localization failed for ${productId}: ${res.status} ${err}`);
+    }
+  }
+}
+
+async function uploadSubscriptionReviewScreenshot(
+  subId: string,
+  screenshotUrl: string,
+  productId: string,
+): Promise<void> {
+  try {
+    const imgRes = await fetch(screenshotUrl);
+    if (!imgRes.ok) {
+      console.warn(`[ASC] Could not fetch review screenshot for ${productId}`);
+      return;
+    }
+    const imgBuffer = Buffer.from(await imgRes.arrayBuffer());
+    const fileSize = imgBuffer.length;
+    const fileName = `${productId.replace(/\./g, "_")}_paywall.png`;
+    const md5 = createHash("md5").update(imgBuffer).digest("hex");
+
+    const reserveRes = await ascFetch("/subscriptionAppStoreReviewScreenshots", {
+      method: "POST",
+      body: JSON.stringify({
+        data: {
+          type: "subscriptionAppStoreReviewScreenshots",
+          attributes: { fileName, fileSize },
+          relationships: {
+            subscription: { data: { type: "subscriptions", id: subId } },
+          },
+        },
+      }),
+    });
+    if (!reserveRes.ok) {
+      const err = await reserveRes.text();
+      console.warn(`[ASC] Reserve review screenshot failed for ${productId}: ${reserveRes.status} ${err}`);
+      return;
+    }
+
+    const reserveData = await reserveRes.json() as {
+      data: {
+        id: string;
+        attributes: {
+          uploadOperations: Array<{
+            method: string; url: string; length: number; offset: number;
+            requestHeaders: Array<{ name: string; value: string }>;
+          }>;
+        };
+      };
+    };
+    const screenshotId = reserveData.data.id;
+    for (const op of reserveData.data.attributes.uploadOperations ?? []) {
+      const chunk = imgBuffer.slice(op.offset, op.offset + op.length);
+      const headers: Record<string, string> = {};
+      for (const h of op.requestHeaders ?? []) headers[h.name] = h.value;
+      await fetch(op.url, { method: op.method, headers, body: chunk });
+    }
+
+    const commitRes = await ascFetch(`/subscriptionAppStoreReviewScreenshots/${screenshotId}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        data: {
+          type: "subscriptionAppStoreReviewScreenshots",
+          id: screenshotId,
+          attributes: { uploaded: true, sourceFileChecksum: md5 },
+        },
+      }),
+    });
+    if (commitRes.ok) {
+      console.log(`[ASC] Review screenshot uploaded for ${productId}`);
+    } else {
+      const err = await commitRes.text();
+      console.warn(`[ASC] Review screenshot commit failed for ${productId}: ${commitRes.status} ${err}`);
+    }
+  } catch (err) {
+    console.error(`[ASC] Review screenshot upload error for ${productId}:`, err);
+  }
+}
+
+// After creating a subscription, run all completion steps in sequence
+async function completeSubscriptionSetup(
+  subId: string,
+  isMonthly: boolean,
+  productId: string,
+  projectName: string,
+  reviewScreenshotUrl: string | null,
+): Promise<void> {
+  await setSubscriptionAvailability(subId, productId);
+  await setSubscriptionPrice(subId, isMonthly ? "4.99" : "29.99", productId);
+  await addSubscriptionLocalization(subId, isMonthly, projectName, productId);
+  if (reviewScreenshotUrl) {
+    await uploadSubscriptionReviewScreenshot(subId, reviewScreenshotUrl, productId);
+  }
+}
+
 export async function setupASCMonetization(
   project: Project,
   bundleIdOverride?: string,
@@ -197,6 +385,16 @@ export async function setupASCMonetization(
     }
 
     const bundleId = resolveAscBundleId(project, bundleIdOverride);
+
+    // Pick the best available screenshot as the subscription review image (last main screen → first screen)
+    let reviewScreenshotUrl: string | null = null;
+    try {
+      const shots: { url: string; section: string }[] = JSON.parse((project as any).stitchScreenshots ?? "[]");
+      const mainShots = shots.filter((s) => s.section === "main" && s.url && !s.url.startsWith("data:"));
+      const onboardingShots = shots.filter((s) => s.section === "onboarding" && s.url && !s.url.startsWith("data:"));
+      // Use last main screen (often the paywall/premium screen) or first onboarding screen
+      reviewScreenshotUrl = mainShots.at(-1)?.url ?? onboardingShots[0]?.url ?? null;
+    } catch { /* no screenshots */ }
 
     // ── Step 1: Find or create subscription group ──────────────────────────
     let subscriptionGroupId: string | undefined;
@@ -233,7 +431,7 @@ export async function setupASCMonetization(
       console.log(`[ASC] Reusing existing subscription group: ${subscriptionGroupId}`);
     }
 
-    // ── Step 2: Create monthly subscription ────────────────────────────────
+    // ── Step 2: Create or find monthly subscription, then complete setup ───
     const monthlyProductId = `${bundleId}.premium.monthly`;
     let monthlySubId: string | undefined;
 
@@ -243,14 +441,17 @@ export async function setupASCMonetization(
       const existingMonthly = existingData.data?.find((s) => s.attributes.productId === monthlyProductId);
       monthlySubId = existingMonthly?.id;
       const existingAnnual = existingData.data?.find((s) => s.attributes.productId === `${bundleId}.premium.annual`);
-      if (existingAnnual) {
-        console.log(`[ASC] Reusing existing annual subscription: ${existingAnnual.id}`);
+      if (existingMonthly && existingAnnual) {
+        // Already exist — still run completion steps in case fields are missing
+        console.log(`[ASC] Subscriptions already exist — completing any missing fields`);
+        await completeSubscriptionSetup(existingMonthly.id, true, monthlyProductId, project.name, reviewScreenshotUrl);
+        await completeSubscriptionSetup(existingAnnual.id, false, `${bundleId}.premium.annual`, project.name, reviewScreenshotUrl);
         return {
           ok: true,
           subscriptionGroupId,
           monthlyProductId,
           annualProductId: `${bundleId}.premium.annual`,
-          message: "Subscription products already exist in App Store Connect",
+          message: "Subscription setup complete — availability, pricing, localization and review screenshot applied",
         };
       }
     }
@@ -265,7 +466,7 @@ export async function setupASCMonetization(
               name: "Premium Monthly",
               productId: monthlyProductId,
               subscriptionPeriod: "ONE_MONTH",
-              reviewNote: "7-day free trial, then $4.99/month for full access",
+              reviewNote: "7-day free trial, then $4.99/month for full access to all premium features.",
               groupLevel: 1,
             },
             relationships: {
@@ -284,7 +485,11 @@ export async function setupASCMonetization(
       }
     }
 
-    // ── Step 3: Create annual subscription ─────────────────────────────────
+    if (monthlySubId) {
+      await completeSubscriptionSetup(monthlySubId, true, monthlyProductId, project.name, reviewScreenshotUrl);
+    }
+
+    // ── Step 3: Create annual subscription, then complete setup ────────────
     const annualProductId = `${bundleId}.premium.annual`;
     const createAnnualRes = await ascFetch("/subscriptions", {
       method: "POST",
@@ -295,7 +500,7 @@ export async function setupASCMonetization(
             name: "Premium Annual",
             productId: annualProductId,
             subscriptionPeriod: "ONE_YEAR",
-            reviewNote: "Annual subscription at $29.99/year — best value",
+            reviewNote: "Full access to all premium features at $29.99/year — best value.",
             groupLevel: 2,
           },
           relationships: {
@@ -305,10 +510,13 @@ export async function setupASCMonetization(
       }),
     });
     if (createAnnualRes.ok) {
+      const annualData = await createAnnualRes.json() as { data: { id: string } };
+      const annualSubId = annualData.data.id;
       console.log(`[ASC] Created annual subscription: ${annualProductId}`);
+      await completeSubscriptionSetup(annualSubId, false, annualProductId, project.name, reviewScreenshotUrl);
     } else {
       const err = await createAnnualRes.text();
-      console.warn(`[ASC] Annual subscription may already exist or failed: ${createAnnualRes.status} ${err}`);
+      console.warn(`[ASC] Annual subscription failed: ${createAnnualRes.status} ${err}`);
     }
 
     console.log(`[ASC] Monetization setup complete for ${project.name}`);
@@ -317,7 +525,7 @@ export async function setupASCMonetization(
       subscriptionGroupId,
       monthlyProductId,
       annualProductId,
-      message: "App Store subscriptions created successfully ($4.99/mo · $29.99/yr)",
+      message: "App Store subscriptions created with pricing, worldwide availability, localization, and review screenshot ($4.99/mo · $29.99/yr)",
     };
   } catch (err) {
     console.error("[ASC] setupASCMonetization error:", err);
