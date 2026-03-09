@@ -3,40 +3,122 @@ import { GoogleGenAI } from "@google/genai";
 const GEMINI_BASE = process.env.AI_INTEGRATIONS_GEMINI_BASE_URL;
 const GEMINI_KEY = process.env.AI_INTEGRATIONS_GEMINI_API_KEY;
 
-const POWER_WORDS: Record<string, string[]> = {
-  productivity: ["Stay", "Plan", "Organise", "Focus", "Achieve"],
-  finance: ["Track", "Save", "Grow", "Manage", "Budget"],
-  health: ["Feel", "Heal", "Improve", "Monitor", "Balance"],
-  fitness: ["Train", "Burn", "Build", "Push", "Transform"],
-  education: ["Learn", "Master", "Discover", "Study", "Unlock"],
-  food: ["Cook", "Enjoy", "Plan", "Savour", "Discover"],
-  travel: ["Explore", "Plan", "Discover", "Navigate", "Roam"],
-  social: ["Connect", "Share", "Meet", "Grow", "Engage"],
-  entertainment: ["Watch", "Play", "Enjoy", "Stream", "Discover"],
-  utilities: ["Manage", "Control", "Automate", "Simplify", "Access"],
-  lifestyle: ["Live", "Enjoy", "Enhance", "Improve", "Elevate"],
-  business: ["Grow", "Manage", "Scale", "Track", "Succeed"],
-  games: ["Play", "Win", "Compete", "Challenge", "Dominate"],
+// Premium benefit-first fallback hooks by category (never mention the app name)
+const FALLBACK_HOOKS: Record<string, string[]> = {
+  productivity: [
+    "Get more done every day",
+    "Your focus, supercharged",
+    "Stop procrastinating for good",
+    "Plans that actually stick",
+    "Work smarter, not harder",
+    "Your best day starts here",
+  ],
+  finance: [
+    "Know where every dollar goes",
+    "Save more starting today",
+    "Your money, finally in control",
+    "Grow your wealth effortlessly",
+    "Spending insights that matter",
+    "Financial freedom made simple",
+  ],
+  health: [
+    "Feel better every single day",
+    "Your health, your way",
+    "Small habits, big results",
+    "Track what matters most",
+    "Wellness that fits your life",
+    "Live healthier starting now",
+  ],
+  fitness: [
+    "Unlock your best body",
+    "Train smarter, get stronger",
+    "Push past your limits",
+    "Results you can actually see",
+    "Your personal trainer in a pocket",
+    "Every rep counts",
+  ],
+  education: [
+    "Learn anything, anywhere",
+    "Master new skills fast",
+    "Knowledge that sticks",
+    "Unlock your potential today",
+    "The smarter way to study",
+    "Progress you can measure",
+  ],
+  food: [
+    "Eat better every day",
+    "Meals you'll actually love",
+    "Cook like a pro at home",
+    "Healthy eating made easy",
+    "Discover new recipes daily",
+    "Your kitchen, elevated",
+  ],
+  travel: [
+    "Travel smarter every trip",
+    "Your perfect trip awaits",
+    "Explore the world confidently",
+    "Adventures start here",
+    "Every journey, beautifully planned",
+    "Go further with less stress",
+  ],
+  social: [
+    "Connect with people who matter",
+    "Your community, all in one place",
+    "Share moments that last",
+    "Real connections start here",
+    "Be part of something bigger",
+    "Together, anything is possible",
+  ],
+  entertainment: [
+    "Never miss a moment",
+    "Entertainment on your terms",
+    "The fun starts here",
+    "Endless entertainment awaits",
+    "Play, watch, enjoy",
+    "Your free time, upgraded",
+  ],
+  utilities: [
+    "Simplify your digital life",
+    "Everything under control",
+    "Automate the boring stuff",
+    "Save hours every week",
+    "Power tools in your pocket",
+    "Run your life effortlessly",
+  ],
+  lifestyle: [
+    "Live the life you want",
+    "Your lifestyle, elevated",
+    "Make every day count",
+    "Small changes, big impact",
+    "Your best self starts today",
+    "Life on your own terms",
+  ],
+  business: [
+    "Scale faster than ever",
+    "Your business, always in view",
+    "Close more deals every day",
+    "Growth that never stops",
+    "Business clarity in seconds",
+    "Stay ahead of the competition",
+  ],
+  games: [
+    "Your next obsession is here",
+    "Play like never before",
+    "Compete. Win. Repeat.",
+    "Level up your game",
+    "The challenge awaits you",
+    "Hours of pure fun",
+  ],
 };
 
-function fallbackCaption(rawTitle: string, index: number, category: string, appName: string): string {
-  const cleaned = rawTitle
-    .replace(/\s*(TAB|VIEW|SCREEN|PAGE|PANEL)\s*$/i, "")
-    .replace(/_/g, " ")
-    .trim();
-
-  if (index === 0) return appName.slice(0, 28);
-
+function fallbackCaption(rawTitle: string, index: number, category: string, _appName: string): string {
   const key = category.toLowerCase().replace(/[^a-z]/g, "");
-  let words = POWER_WORDS.productivity;
-  for (const [k, v] of Object.entries(POWER_WORDS)) {
-    if (key.includes(k)) { words = v; break; }
+  let hooks = FALLBACK_HOOKS.productivity;
+  for (const [k, v] of Object.entries(FALLBACK_HOOKS)) {
+    if (key.includes(k)) { hooks = v; break; }
   }
-
-  const power = words[index % words.length];
-  const base = cleaned.length > 0 ? cleaned : "Your Goals";
-  const combined = `${power} ${base}`;
-  return combined.length <= 28 ? combined : combined.slice(0, 28);
+  // Rotate through hooks based on index so each screenshot gets a different one
+  return hooks[index % hooks.length];
 }
 
 export interface ScreenshotInput {
@@ -156,26 +238,41 @@ export async function generateScreenshotCaptions(
     `${i + 1}. ${s.title}${s.section ? ` (${s.section})` : ""}`
   ).join("\n");
 
-  const prompt = `You are an expert App Store conversion copywriter. Your job is to write short, punchy screenshot captions that make users want to download the app immediately.
+  const prompt = `You are a world-class App Store conversion copywriter hired at $500/hr. Your captions appear as the bold headline on each App Store screenshot and are the #1 driver of download decisions.
 
 App: ${appName}
 Category: ${category}
-Description: ${description.slice(0, 200)}
+Description: ${description.slice(0, 300)}
 App Store Title: ${appTitle}
-App Store Subtitle: ${appSubtitle}
+Subtitle: ${appSubtitle}
 
-Write exactly ${n} screenshot captions, one per screen listed below. Rules:
-- Each caption must be ≤28 characters (count carefully)
-- Use present tense, action verbs, benefit-focused language
-- Sound exciting and human, not corporate
-- Screen 1 should match the app's core value proposition
-- Vary the style: mix hooks, benefits, social proof angles
-- NO quotes, NO punctuation at the end, NO numbering in the output text itself
+Write exactly ${n} screenshot headlines. Each headline must:
+- Be ≤36 characters (hard limit — count every character)
+- NEVER mention the app name or brand
+- Lead with the USER BENEFIT or OUTCOME, not a feature
+- Use confident, present-tense language ("Save hours", "Sleep better tonight")
+- Feel premium and emotionally compelling — imagine Calm, Headspace, or Duolingo
+- Vary the style across screenshots: open with a bold promise, then show progression (key features → social proof → lifestyle outcome → urgency/CTA)
+- NO quotes, NO trailing punctuation, NO numbering in the output
 
-Screens:
+Examples of GREAT captions:
+- "Sleep better tonight"
+- "Know where every dollar goes"  
+- "Your fitness, finally on track"
+- "10 minutes a day changes everything"
+- "Millions already live better"
+- "Start your best year yet"
+
+Examples of BAD captions (never write these):
+- "${appName}" (repeating the app name)
+- "Welcome to ${appName}" (generic)
+- "Home Screen" (just a screen name)
+- "Track Your Goals" (bland, no emotion)
+
+Screens (match each caption to its screen content):
 ${screenList}
 
-Return ONLY the captions, one per line, numbered like:
+Return ONLY the ${n} captions, one per line, numbered:
 1. Caption here
 2. Caption here
 ...`;
@@ -188,7 +285,7 @@ Return ONLY the captions, one per line, numbered like:
     const response = await ai.models.generateContent({
       model: "gemini-2.5-flash",
       contents: [{ role: "user", parts: [{ text: prompt }] }],
-      config: { maxOutputTokens: 512, temperature: 0.9 },
+      config: { maxOutputTokens: 768, temperature: 0.85 },
     });
 
     const raw = response.text?.trim() ?? "";
@@ -198,7 +295,7 @@ Return ONLY the captions, one per line, numbered like:
     for (const line of lines) {
       const match = line.match(/^\d+\.\s*(.+)/);
       if (match) {
-        const cap = match[1].trim().slice(0, 28);
+        const cap = match[1].trim().replace(/^["']|["']$/g, "").slice(0, 36);
         if (cap.length > 0) captions.push(cap);
       }
     }

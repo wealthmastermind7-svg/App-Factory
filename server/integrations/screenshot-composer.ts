@@ -1244,7 +1244,8 @@ export async function composeStitchScreenshots(
     const { url, title } = screenshots[i];
     try {
       const captionText = captions?.[i] ?? title;
-      const caption = i === 0 ? appTitle : captionText;
+      // Use AI caption even for screenshot 0; fall back to appTitle if absent
+      const caption = captionText !== title ? captionText : (i === 0 ? appTitle : captionText);
 
       const bgSvg = buildStitchBackgroundSvg(CW, CH, palette, caption, captionAreaY);
       const bgBuf = await sharp(Buffer.from(bgSvg)).png().toBuffer();
@@ -1357,7 +1358,9 @@ export async function composeScreenshots(
 
     try {
       const captionText = captions?.[i];
-      const headline = i === 0 ? appTitle : (captionText ?? title);
+      // AI captions take priority even on screenshot 0 — they're premium marketing copy,
+      // not the app name. Only fall back to appTitle if no caption was generated.
+      const headline = captionText ?? (i === 0 ? appTitle : title);
       const subline = i === 0 ? appSubtitle : "";
 
       const tplIdx = i % TEMPLATES.length;
