@@ -233,7 +233,27 @@ export default function ProjectDetail() {
   const [editedCaptions, setEditedCaptions] = useState<string[]>([]);
 
   type ComposedPreview = { dataUrl: string; fileName: string; index: number };
-  const [composedPreviews, setComposedPreviews] = useState<ComposedPreview[] | null>(null);
+
+  // Persist composed previews in localStorage so they survive page reloads
+  const previewStorageKey = project ? `atlas_previews_${project.id}` : null;
+  const [composedPreviews, setComposedPreviewsRaw] = useState<ComposedPreview[] | null>(() => {
+    if (!project) return null;
+    try {
+      const saved = localStorage.getItem(`atlas_previews_${project.id}`);
+      return saved ? JSON.parse(saved) : null;
+    } catch { return null; }
+  });
+
+  function setComposedPreviews(previews: ComposedPreview[] | null) {
+    setComposedPreviewsRaw(previews);
+    if (!previewStorageKey) return;
+    if (previews === null) {
+      localStorage.removeItem(previewStorageKey);
+    } else {
+      try { localStorage.setItem(previewStorageKey, JSON.stringify(previews)); } catch { /* quota */ }
+    }
+  }
+
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
@@ -384,6 +404,7 @@ export default function ProjectDetail() {
         toast({ title: "Upload note", description: data.error, variant: "destructive" });
         return;
       }
+      // Keep previews visible after upload — don't clear them
       toast({
         title: data.ok ? "Screenshots uploaded" : "Upload note",
         description: data.ok

@@ -11,7 +11,7 @@ import { getEASBuildStatus } from "./integrations/eas";
 import { syncRevenueCatMetrics, setupRevenueCatCatalog } from "./integrations/revenuecat";
 import { submitForASCReview, setupASCMonetization, uploadASCScreenshots } from "./integrations/asc";
 import sharp from "sharp";
-import { composeStitchScreenshots, type ComposedScreenshot } from "./integrations/screenshot-composer";
+import { composeScreenshots, type ComposedScreenshot } from "./integrations/screenshot-composer";
 import { generateScreenshotCaptions, selectScreensForMarketing, type ScreenshotInput } from "./integrations/screenshot-captions";
 import { getSchedulerStatus, setMaxPerDay, setMaxParallel } from "./scheduler";
 
@@ -462,9 +462,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
           appSubtitle,
         );
 
-      const composed = await composeStitchScreenshots(
+      const composed = await composeScreenshots(
         marketingScreens,
         appTitle,
+        appSubtitle,
         project.category ?? "utilities",
         captions,
       );
@@ -617,9 +618,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
           appSubtitle,
         );
 
-      const composed = await composeStitchScreenshots(
+      const composed = await composeScreenshots(
         marketingScreens,
         appTitle,
+        appSubtitle,
         project.category ?? "utilities",
         captions,
       );
