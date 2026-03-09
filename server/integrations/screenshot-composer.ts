@@ -967,6 +967,213 @@ function tplDuoSideBySide(p: Palette, headline: string, subline: string, _catego
   };
 }
 
+// TEMPLATE 17 — EDITORIAL
+// Deep navy, massive left-aligned single-word hero, coloured second line, phone below.
+// Inspired by minimal editorial app stores (one bold keyword per screen).
+function tplEditorial(p: Palette, headline: string, _subline: string, category: string): Template {
+  const W = CANVAS_W, H = CANVAS_H;
+  const phoneW = 740;
+  const phoneH = Math.round(phoneW / 0.462);
+  const phoneX = Math.round((W - phoneW) / 2);
+  const phoneY = Math.round(H * 0.42);
+  const leftPad = 88;
+
+  const words = headline.toUpperCase().split(" ");
+  const word1 = words[0] ?? "APP";
+  const word2 = words.slice(1, 3).join(" ");
+  const heroSize = word1.length > 8 ? 160 : 200;
+  const heroY = Math.round(H * 0.26);
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+  <defs>
+    <linearGradient id="gEd" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0%" stop-color="#0d1422"/>
+      <stop offset="100%" stop-color="#060810"/>
+    </linearGradient>
+    <clipPath id="cpEd"><rect width="${W}" height="${H}"/></clipPath>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#gEd)" clip-path="url(#cpEd)"/>
+  <rect x="${leftPad}" y="${Math.round(H * 0.105)}" width="72" height="6" rx="3" fill="${p.primary}"/>
+  <text x="${leftPad}" y="${Math.round(H * 0.105) + 56}" font-size="22" font-weight="700" fill="${hexAlpha('#ffffff', 0.30)}" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="6" clip-path="url(#cpEd)">${esc(category.toUpperCase())}</text>
+  <text x="${leftPad}" y="${heroY}" font-size="${heroSize}" font-weight="900" fill="white" text-anchor="start" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="-6" clip-path="url(#cpEd)">${esc(word1)}</text>
+  ${word2 ? `<text x="${leftPad}" y="${heroY + heroSize * 1.0}" font-size="${Math.round(heroSize * 0.62)}" font-weight="900" fill="${p.primary}" text-anchor="start" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="-3" clip-path="url(#cpEd)">${esc(word2)}.</text>` : `<text x="${leftPad + Math.round(word1.length * heroSize * 0.50)}" y="${heroY}" font-size="${heroSize}" font-weight="900" fill="${p.primary}" text-anchor="start" font-family="'Helvetica Neue',Arial,sans-serif" clip-path="url(#cpEd)">.</text>`}
+  <circle cx="${W / 2}" cy="${phoneY + phoneH * 0.55}" r="380" fill="${hexAlpha(p.primary, 0.055)}" clip-path="url(#cpEd)"/>
+</svg>`;
+  return { svg, phone: { x: phoneX, y: phoneY, w: phoneW, h: phoneH, bgHex: '#08101e' } };
+}
+
+// TEMPLATE 18 — MINIMAL HERO
+// True black bg, phone dead-center, 2-word small-caps label above, ultra-clean.
+// Inspired by fitness/premium app store aesthetics (FitForge, etc.)
+function tplMinimalHero(p: Palette, headline: string, _subline: string, _category: string): Template {
+  const W = CANVAS_W, H = CANVAS_H;
+  const phoneW = 800;
+  const phoneH = Math.round(phoneW / 0.462);
+  const phoneX = Math.round((W - phoneW) / 2);
+  const phoneY = Math.round(H * 0.32);
+
+  const labelWords = headline.toUpperCase().split(" ").slice(0, 3).join(" ");
+  const labelSize = labelWords.length > 16 ? 44 : 52;
+  const labelY = Math.round(H * 0.18);
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+  <defs>
+    <radialGradient id="gMH" cx="50%" cy="55%" r="55%">
+      <stop offset="0%" stop-color="${hexAlpha(p.primary, 0.18)}"/>
+      <stop offset="100%" stop-color="transparent"/>
+    </radialGradient>
+    <clipPath id="cpMH"><rect width="${W}" height="${H}"/></clipPath>
+  </defs>
+  <rect width="${W}" height="${H}" fill="#070809"/>
+  <rect width="${W}" height="${H}" fill="url(#gMH)"/>
+  <!-- accent bar -->
+  <rect x="${Math.round((W - 60) / 2)}" y="${labelY - 56}" width="60" height="5" rx="2.5" fill="${p.primary}"/>
+  <!-- label -->
+  <text x="${W / 2}" y="${labelY}" font-size="${labelSize}" font-weight="800" fill="white" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="4" clip-path="url(#cpMH)">${esc(labelWords)}</text>
+  <!-- thin rule -->
+  <rect x="${Math.round(W * 0.28)}" y="${labelY + 28}" width="${Math.round(W * 0.44)}" height="1.5" rx="0.75" fill="${hexAlpha('#ffffff', 0.12)}"/>
+  <!-- ground glow -->
+  <ellipse cx="${W / 2}" cy="${phoneY + phoneH + 20}" rx="${Math.round(phoneW * 0.52)}" ry="38" fill="${hexAlpha(p.primary, 0.22)}" clip-path="url(#cpMH)"/>
+</svg>`;
+  return { svg, phone: { x: phoneX, y: phoneY, w: phoneW, h: phoneH, bgHex: '#070809' } };
+}
+
+// TEMPLATE 19 — BOLD STACKED
+// Dark bg, giant stacked all-caps text fills top 40% with one accent word, phone in lower half.
+// Inspired by document-scanner / utility app screenshot styles.
+function tplBoldStacked(p: Palette, headline: string, _subline: string, _category: string): Template {
+  const W = CANVAS_W, H = CANVAS_H;
+  const phoneW = 680;
+  const phoneH = Math.round(phoneW / 0.462);
+  const phoneX = Math.round((W - phoneW) / 2);
+  const phoneY = Math.round(H * 0.47);
+
+  const words = headline.toUpperCase().split(" ");
+  // Pair into lines of ~2 words each, 4 lines max
+  const lineChunks: string[] = [];
+  let buf = "";
+  for (const w of words) {
+    if (buf && (buf + " " + w).length > 10) { lineChunks.push(buf); buf = w; }
+    else { buf = buf ? buf + " " + w : w; }
+    if (lineChunks.length >= 3) { buf = words.slice(words.indexOf(w)).join(" "); break; }
+  }
+  if (buf) lineChunks.push(buf);
+  const stackLines = lineChunks.slice(0, 4);
+  const stackSize = 148;
+  const stackStartY = Math.round(H * 0.13) + stackSize;
+  // Accent: colour the last line in primary
+  const stackSvg = stackLines.map((l, i) => {
+    const isAccent = i === stackLines.length - 1 && stackLines.length > 1;
+    const fill = isAccent ? p.primary : "white";
+    return `<text x="${W / 2}" y="${stackStartY + i * stackSize * 1.05}" font-size="${stackSize}" font-weight="900" fill="${fill}" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="-4">${esc(l)}</text>`;
+  }).join("\n");
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+  <defs>
+    <clipPath id="cpBS"><rect width="${W}" height="${H}"/></clipPath>
+  </defs>
+  <rect width="${W}" height="${H}" fill="${darkenHex(p.dark, 0.2)}"/>
+  <!-- dot-grid texture -->
+  ${Array.from({ length: 8 }, (_, row) => Array.from({ length: 6 }, (_, col) =>
+    `<circle cx="${Math.round(col * W / 5 + W / 10)}" cy="${Math.round(row * H / 7 + H / 14)}" r="3" fill="${hexAlpha('#ffffff', 0.03)}"/>`
+  ).join("")).join("")}
+  ${stackSvg}
+  <rect x="${Math.round(W * 0.06)}" y="${stackStartY + stackLines.length * stackSize * 1.05 + 8}" width="${Math.round(W * 0.88)}" height="2" rx="1" fill="${hexAlpha(p.primary, 0.35)}" clip-path="url(#cpBS)"/>
+  <ellipse cx="${W / 2}" cy="${phoneY + phoneH * 0.5}" rx="350" ry="280" fill="${hexAlpha(p.primary, 0.07)}" clip-path="url(#cpBS)"/>
+</svg>`;
+  return { svg, phone: { x: phoneX, y: phoneY, w: phoneW, h: phoneH, bgHex: p.dark } };
+}
+
+// TEMPLATE 20 — SOFT FLOAT
+// Light cream/white background, phone floating with drop shadow, dark-colour headline above.
+// Inspired by iOS-native light-mode screenshot aesthetics (warm, approachable, consumer apps).
+function tplSoftFloat(p: Palette, headline: string, _subline: string, _category: string): Template {
+  const W = CANVAS_W, H = CANVAS_H;
+  const phoneW = 760;
+  const phoneH = Math.round(phoneW / 0.462);
+  const phoneX = Math.round((W - phoneW) / 2);
+  const phoneY = Math.round(H * 0.30);
+
+  const titleLines = wrapText(headline, 16);
+  const titleSize = titleLines.length > 2 ? 96 : 118;
+  const titleY = Math.round(H * 0.13) + titleSize;
+  const titleSvg = titleLines.map((l, i) =>
+    `<text x="${W / 2}" y="${titleY + i * titleSize * 1.08}" font-size="${titleSize}" font-weight="900" fill="${darkenHex(p.primary, 0.15)}" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="-3">${esc(l)}</text>`
+  ).join("\n");
+
+  const subY = titleY + titleLines.length * titleSize * 1.08 + 30;
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+  <defs>
+    <linearGradient id="gSF" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0%" stop-color="${lightenHex(p.light, 0.55)}"/>
+      <stop offset="100%" stop-color="white"/>
+    </linearGradient>
+    <radialGradient id="blob1SF" cx="20%" cy="30%" r="45%">
+      <stop offset="0%" stop-color="${hexAlpha(p.primary, 0.10)}"/>
+      <stop offset="100%" stop-color="transparent"/>
+    </radialGradient>
+    <radialGradient id="blob2SF" cx="85%" cy="65%" r="40%">
+      <stop offset="0%" stop-color="${hexAlpha(p.secondary, 0.08)}"/>
+      <stop offset="100%" stop-color="transparent"/>
+    </radialGradient>
+    <filter id="shadowSF" x="-10%" y="-5%" width="120%" height="115%">
+      <feDropShadow dx="0" dy="32" stdDeviation="48" flood-color="${hexAlpha(p.primary, 0.20)}"/>
+    </filter>
+    <clipPath id="cpSF"><rect width="${W}" height="${H}"/></clipPath>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#gSF)"/>
+  <rect width="${W}" height="${H}" fill="url(#blob1SF)"/>
+  <rect width="${W}" height="${H}" fill="url(#blob2SF)"/>
+  <!-- phone shadow -->
+  <ellipse cx="${W / 2}" cy="${phoneY + phoneH + 40}" rx="${Math.round(phoneW * 0.45)}" ry="48" fill="${hexAlpha(p.primary, 0.12)}" clip-path="url(#cpSF)"/>
+  ${titleSvg}
+  <!-- small pill row -->
+  <rect x="${Math.round((W - 260) / 2)}" y="${subY}" width="260" height="52" rx="26" fill="${hexAlpha(p.primary, 0.10)}"/>
+  <text x="${W / 2}" y="${subY + 34}" font-size="26" font-weight="700" fill="${darkenHex(p.primary, 0.1)}" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="1">✦ Free to download</text>
+</svg>`;
+  return { svg, phone: { x: phoneX, y: phoneY, w: phoneW, h: phoneH, bgHex: 'white' } };
+}
+
+// TEMPLATE 21 — COLOR BLOCK
+// Solid bold primary-colour background, large phone centred, minimal caps label top.
+// Inspired by premium editorial brands (Elevate property app, etc.) — one solid colour, let the app speak.
+function tplColorBlock(p: Palette, headline: string, _subline: string, _category: string): Template {
+  const W = CANVAS_W, H = CANVAS_H;
+  const phoneW = 820;
+  const phoneH = Math.round(phoneW / 0.462);
+  const phoneX = Math.round((W - phoneW) / 2);
+  const phoneY = Math.round(H * 0.27);
+
+  const labelWords = headline.toUpperCase().split(" ").slice(0, 4).join(" ");
+  const labelLines = wrapText(labelWords, 16);
+  const labelSize = 78;
+  const labelY = Math.round(H * 0.10) + labelSize;
+  const labelSvg = labelLines.map((l, i) =>
+    `<text x="${W / 2}" y="${labelY + i * labelSize * 1.1}" font-size="${labelSize}" font-weight="900" fill="white" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="2">${esc(l)}</text>`
+  ).join("\n");
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+  <defs>
+    <linearGradient id="gCB" x1="0" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="${darkenHex(p.primary, 0.08)}"/>
+      <stop offset="100%" stop-color="${darkenHex(p.secondary, 0.12)}"/>
+    </linearGradient>
+    <clipPath id="cpCB"><rect width="${W}" height="${H}"/></clipPath>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#gCB)"/>
+  <!-- subtle noise circles -->
+  <circle cx="${Math.round(W * 0.85)}" cy="${Math.round(H * 0.08)}" r="280" fill="${hexAlpha('#ffffff', 0.05)}" clip-path="url(#cpCB)"/>
+  <circle cx="${Math.round(W * 0.10)}" cy="${Math.round(H * 0.88)}" r="220" fill="${hexAlpha('#000000', 0.08)}" clip-path="url(#cpCB)"/>
+  <!-- thin top border accent -->
+  <rect x="0" y="0" width="${W}" height="8" fill="${hexAlpha('#ffffff', 0.15)}" clip-path="url(#cpCB)"/>
+  ${labelSvg}
+  <!-- rule below label -->
+  <rect x="${Math.round(W * 0.35)}" y="${labelY + labelLines.length * labelSize * 1.1 + 14}" width="${Math.round(W * 0.30)}" height="3" rx="1.5" fill="${hexAlpha('#ffffff', 0.30)}" clip-path="url(#cpCB)"/>
+</svg>`;
+  return { svg, phone: { x: phoneX, y: phoneY, w: phoneW, h: phoneH, bgHex: p.primary } };
+}
+
 const TEMPLATES = [
   tplCinematic,      // 0  gradient, giant word hero, phone bottom
   tplSideTextLeft,   // 1  white left text + features, dark right
@@ -985,6 +1192,11 @@ const TEMPLATES = [
   tplPillBadges,     // 14 dark, floating feature pill badges
   tplGlassCard,      // 15 frosted glass card, phone floats above
   tplDuoSideBySide,  // 16 two phones side by side (different screenshots)
+  tplEditorial,      // 17 deep navy, left-aligned single-word hero
+  tplMinimalHero,    // 18 true black, phone centered, small-caps label
+  tplBoldStacked,    // 19 giant stacked text top, phone lower half
+  tplSoftFloat,      // 20 light/cream bg, phone with drop shadow
+  tplColorBlock,     // 21 solid primary color, large phone, minimal text
 ];
 
 export const TEMPLATE_NAMES: string[] = [
@@ -1005,6 +1217,55 @@ export const TEMPLATE_NAMES: string[] = [
   "Pill Badges",   // 14
   "Glass Card",    // 15
   "Duo Side",      // 16
+  "Editorial",     // 17
+  "Minimal Hero",  // 18
+  "Bold Stacked",  // 19
+  "Soft Float",    // 20
+  "Color Block",   // 21
+];
+
+// ─── Style Packs ─────────────────────────────────────────────────────────────
+// A style pack is a curated sequence of template indices — one per screenshot.
+// Rather than repeating one template, each screenshot in a pack uses a different
+// layout, creating a beautiful varied set that flows together visually.
+
+export interface StylePack {
+  name: string;
+  description: string;
+  sequence: number[]; // template index for each screenshot position (wraps if >10)
+}
+
+export const STYLE_PACKS: StylePack[] = [
+  {
+    name: "Showcase",
+    description: "Varied phone layouts — cinematic hero, duo phone, tilt, glass",
+    sequence: [0, 3, 7, 8, 15, 4, 9, 12, 1, 14],
+  },
+  {
+    name: "Editorial",
+    description: "Magazine-style minimal — bold word, stacked text, color block",
+    sequence: [17, 19, 21, 18, 17, 21, 19, 18, 17, 21],
+  },
+  {
+    name: "Bold & Colorful",
+    description: "High-impact layouts — full color, neon, split, diagonal",
+    sequence: [13, 6, 10, 5, 16, 11, 2, 4, 7, 12],
+  },
+  {
+    name: "Clean & Light",
+    description: "Elegant, approachable — soft float, float card, side text",
+    sequence: [20, 3, 1, 15, 20, 9, 3, 14, 1, 20],
+  },
+  {
+    name: "Dynamic Angles",
+    description: "Tilted devices and kinetic energy throughout",
+    sequence: [7, 12, 8, 5, 16, 7, 12, 8, 5, 16],
+  },
+  {
+    name: "Minimal Dark",
+    description: "Ultra-clean dark — minimal hero, dark glow, editorial",
+    sequence: [18, 2, 17, 6, 18, 2, 19, 17, 6, 18],
+  },
 ];
 
 // ─── Image fetch ─────────────────────────────────────────────────────────
@@ -1372,11 +1633,14 @@ export async function composeScreenshots(
   appSubtitle: string,
   category: string,
   captions?: string[],
-  templateIndex?: number,
+  packIndex?: number,
 ): Promise<ComposedScreenshot[]> {
   const palette = getPaletteForScreens(screenshots, category);
   const results: ComposedScreenshot[] = [];
   const n = Math.min(screenshots.length, 10);
+
+  // Resolve the template sequence for this pack
+  const pack = packIndex !== undefined ? STYLE_PACKS[packIndex % STYLE_PACKS.length] : null;
 
   for (let i = 0; i < n; i++) {
     const { url, title } = screenshots[i];
@@ -1390,9 +1654,9 @@ export async function composeScreenshots(
       const headline = captionText ?? (i === 0 ? appTitle : title);
       const subline = i === 0 ? appSubtitle : "";
 
-      // If templateIndex is pinned, use it for all; otherwise rotate through templates
-      const tplIdx = templateIndex !== undefined
-        ? templateIndex % TEMPLATES.length
+      // If a pack is selected, use its curated sequence; otherwise classic rotation
+      const tplIdx = pack
+        ? pack.sequence[i % pack.sequence.length] % TEMPLATES.length
         : i % TEMPLATES.length;
       const tpl = TEMPLATES[tplIdx](palette, headline, subline, category);
       const { svg, phone, secondPhone, phoneTilt, secondPhoneTilt } = tpl;

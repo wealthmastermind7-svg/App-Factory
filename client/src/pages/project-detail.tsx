@@ -357,38 +357,37 @@ export default function ProjectDetail() {
 
   const [previewId, setPreviewId] = useState<string | null>(null);
 
-  // Template picker — persisted per project
-  const [selectedTemplate, setSelectedTemplateRaw] = useState<number | 'auto'>(() => {
-    if (!project) return 'auto';
+  // Style pack picker — persisted per project
+  const [selectedPack, setSelectedPackRaw] = useState<number>(() => {
+    if (!project) return 0;
     try {
-      const saved = localStorage.getItem(`atlas_template_${project.id}`);
-      if (saved === 'auto') return 'auto';
+      const saved = localStorage.getItem(`atlas_pack_${project.id}`);
       const n = parseInt(saved ?? '', 10);
-      return isNaN(n) ? 'auto' : n;
-    } catch { return 'auto'; }
+      return isNaN(n) ? 0 : n;
+    } catch { return 0; }
   });
 
-  function setSelectedTemplate(val: number | 'auto') {
-    setSelectedTemplateRaw(val);
+  function setSelectedPack(val: number) {
+    setSelectedPackRaw(val);
     if (!project) return;
-    try { localStorage.setItem(`atlas_template_${project.id}`, String(val)); } catch { /* quota */ }
+    try { localStorage.setItem(`atlas_pack_${project.id}`, String(val)); } catch { /* quota */ }
   }
 
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
 
-  type TemplateThumbnail = { index: number; name: string; dataUrl: string | null };
-  const [templatePreviews, setTemplatePreviews] = useState<TemplateThumbnail[] | null>(null);
-  const [templatePreviewsLoading, setTemplatePreviewsLoading] = useState(false);
+  type StylePackPreview = { index: number; name: string; description: string; thumbnails: (string | null)[] };
+  const [stylePacks, setStylePacks] = useState<StylePackPreview[] | null>(null);
+  const [stylePacksLoading, setStylePacksLoading] = useState(false);
 
   async function loadTemplatePreviews() {
-    if (templatePreviews || templatePreviewsLoading || !project) return;
-    setTemplatePreviewsLoading(true);
+    if (stylePacks || stylePacksLoading || !project) return;
+    setStylePacksLoading(true);
     try {
       const res = await fetch(`/api/projects/${project.id}/template-previews`);
-      const data = await res.json() as { previews?: TemplateThumbnail[]; error?: string };
-      if (data.previews) setTemplatePreviews(data.previews);
+      const data = await res.json() as { packs?: StylePackPreview[]; error?: string };
+      if (data.packs) setStylePacks(data.packs);
     } catch { /* ignore */ }
-    setTemplatePreviewsLoading(false);
+    setStylePacksLoading(false);
   }
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
@@ -515,7 +514,7 @@ export default function ProjectDetail() {
     mutationFn: () =>
       apiRequest("POST", `/api/projects/${project?.id}/compose-preview`, {
         captions: editedCaptions.length > 0 ? editedCaptions : undefined,
-        templateIndex: selectedTemplate === 'auto' ? undefined : selectedTemplate,
+        packIndex: selectedPack,
       }).then((r) => r.json() as Promise<{ previewId: string; previews: ComposedPreview[]; composedCount: number; error?: string }>),
     onSuccess: (data) => {
       if (data.error) {
@@ -899,60 +898,62 @@ export default function ProjectDetail() {
                 <Sheet open={templatePickerOpen} onOpenChange={setTemplatePickerOpen}>
                   <SheetContent side="bottom" className="max-h-[85vh] flex flex-col rounded-t-2xl px-4 pb-6">
                     <SheetHeader className="mb-3 flex-shrink-0">
-                      <SheetTitle className="text-sm font-semibold">Choose Screenshot Template</SheetTitle>
+                      <SheetTitle className="text-sm font-semibold">Choose Visual Style Pack</SheetTitle>
                       <p className="text-[11px] text-muted-foreground">
-                        All screenshots will use the same template style.
+                        Each pack uses a curated mix of layouts — every screenshot looks distinct.
                       </p>
                     </SheetHeader>
 
-                    {/* Auto option */}
-                    <button
-                      data-testid="template-option-auto"
-                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg border text-xs transition-colors mb-3 flex-shrink-0 ${selectedTemplate === 'auto' ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-400' : 'border-border bg-muted/30 hover:bg-muted text-foreground'}`}
-                      onClick={() => { setSelectedTemplate('auto'); setTemplatePickerOpen(false); }}
-                    >
-                      <span className="font-semibold">Auto (variety)</span>
-                      <span className="text-muted-foreground text-[10px]">Each screenshot uses a different template</span>
-                      {selectedTemplate === 'auto' && <CheckCircle2 className="h-4 w-4 text-blue-500 flex-shrink-0" />}
-                    </button>
-
-                    {/* Template grid */}
+                    {/* Pack grid */}
                     <div className="flex-1 overflow-y-auto [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border">
-                      {templatePreviewsLoading && (
-                        <div className="grid grid-cols-3 gap-2">
-                          {Array.from({ length: 17 }).map((_, i) => (
-                            <div key={i} className="aspect-[9/19.5] rounded-lg bg-muted animate-pulse" />
+                      {stylePacksLoading && (
+                        <div className="grid grid-cols-2 gap-3">
+                          {Array.from({ length: 6 }).map((_, i) => (
+                            <div key={i} className="rounded-xl bg-muted animate-pulse h-36" />
                           ))}
                         </div>
                       )}
-                      {templatePreviews && !templatePreviewsLoading && (
-                        <div className="grid grid-cols-3 gap-2">
-                          {templatePreviews.map((tpl) => {
-                            const isSelected = selectedTemplate === tpl.index;
+                      {stylePacks && !stylePacksLoading && (
+                        <div className="grid grid-cols-2 gap-3">
+                          {stylePacks.map((pack) => {
+                            const isSelected = selectedPack === pack.index;
                             return (
                               <button
-                                key={tpl.index}
-                                data-testid={`template-option-${tpl.index}`}
-                                className={`relative rounded-lg overflow-hidden border-2 transition-all ${isSelected ? 'border-blue-500 shadow-lg shadow-blue-500/20' : 'border-border/40 hover:border-border'}`}
-                                onClick={() => { setSelectedTemplate(tpl.index); setTemplatePickerOpen(false); }}
+                                key={pack.index}
+                                data-testid={`pack-option-${pack.index}`}
+                                className={`relative rounded-xl overflow-hidden border-2 transition-all text-left ${isSelected ? 'border-blue-500 shadow-lg shadow-blue-500/20' : 'border-border/40 hover:border-border'}`}
+                                onClick={() => { setSelectedPack(pack.index); setTemplatePickerOpen(false); }}
                               >
-                                {tpl.dataUrl ? (
-                                  <img
-                                    src={tpl.dataUrl}
-                                    alt={tpl.name}
-                                    className="w-full aspect-[9/19.5] object-cover"
-                                    loading="lazy"
-                                  />
-                                ) : (
-                                  <div className="w-full aspect-[9/19.5] bg-muted flex items-center justify-center">
-                                    <AlertCircle className="h-4 w-4 text-muted-foreground" />
-                                  </div>
-                                )}
-                                <div className={`absolute bottom-0 left-0 right-0 px-1.5 py-1 text-[9px] font-semibold text-center ${isSelected ? 'bg-blue-500 text-white' : 'bg-black/60 text-white/90'}`}>
-                                  {tpl.name}
+                                {/* 3-thumbnail strip */}
+                                <div className="flex h-24 gap-0.5 overflow-hidden bg-muted/60">
+                                  {[0, 1, 2].map((pos) => {
+                                    const thumb = pack.thumbnails[pos];
+                                    return thumb ? (
+                                      <img
+                                        key={pos}
+                                        src={thumb}
+                                        alt={`${pack.name} preview ${pos + 1}`}
+                                        className="flex-1 h-full object-cover object-top"
+                                        loading="lazy"
+                                      />
+                                    ) : (
+                                      <div key={pos} className="flex-1 h-full bg-muted flex items-center justify-center">
+                                        <AlertCircle className="h-3 w-3 text-muted-foreground/40" />
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                                {/* Pack name + description */}
+                                <div className={`px-2.5 py-2 ${isSelected ? 'bg-blue-500' : 'bg-card'}`}>
+                                  <p className={`text-[11px] font-semibold leading-none mb-0.5 ${isSelected ? 'text-white' : 'text-foreground'}`}>
+                                    {pack.name}
+                                  </p>
+                                  <p className={`text-[10px] leading-tight ${isSelected ? 'text-blue-100' : 'text-muted-foreground'}`}>
+                                    {pack.description}
+                                  </p>
                                 </div>
                                 {isSelected && (
-                                  <div className="absolute top-1 right-1 bg-blue-500 rounded-full p-0.5">
+                                  <div className="absolute top-1.5 right-1.5 bg-blue-500 rounded-full p-0.5 shadow">
                                     <CheckCircle2 className="h-3 w-3 text-white" />
                                   </div>
                                 )}
@@ -960,6 +961,11 @@ export default function ProjectDetail() {
                             );
                           })}
                         </div>
+                      )}
+                      {!stylePacks && !stylePacksLoading && (
+                        <p className="text-xs text-muted-foreground text-center py-8">
+                          Open this picker after captions are generated to load previews.
+                        </p>
                       )}
                     </div>
                   </SheetContent>
@@ -1061,28 +1067,28 @@ export default function ProjectDetail() {
                           <div className="flex-1 min-w-0">
                             <p className="text-[11px] font-semibold text-blue-300 leading-none mb-0.5">Visual Style</p>
                             <p className="text-[10px] text-blue-400/70 truncate">
-                              {selectedTemplate === 'auto'
-                                ? 'Auto (variety of templates)'
-                                : `${['Cinematic','Side Text','Dark Glow','Float Card','Bold Band','Diagonal','Neon','Tilt Right','Duo Phone','Top Bottom','Split Bold','Bubble Bg','Tilt Left','Full Color','Pill Badges','Glass Card','Duo Side'][selectedTemplate as number] ?? `Template ${selectedTemplate}`}`}
+                              {stylePacks
+                                ? (stylePacks[selectedPack]?.name ?? `Pack ${selectedPack}`)
+                                : ['Showcase', 'Editorial', 'Bold & Colorful', 'Clean & Light', 'Dynamic Angles', 'Minimal Dark'][selectedPack] ?? `Pack ${selectedPack}`}
                             </p>
                           </div>
-                          {/* Tiny thumbnail strip — shows up to 3 previews when loaded */}
-                          {templatePreviews && (
+                          {/* Tiny thumbnail strip — shows 3 thumbnails from selected pack */}
+                          {stylePacks && stylePacks[selectedPack] && (
                             <div className="flex gap-0.5 flex-shrink-0">
-                              {templatePreviews
-                                .filter(t => t.dataUrl)
+                              {stylePacks[selectedPack].thumbnails
+                                .filter(Boolean)
                                 .slice(0, 3)
-                                .map(t => (
+                                .map((thumb, i) => (
                                   <img
-                                    key={t.index}
-                                    src={t.dataUrl!}
-                                    alt={t.name}
+                                    key={i}
+                                    src={thumb!}
+                                    alt={`Pack preview ${i + 1}`}
                                     className="h-8 w-4 object-cover rounded-sm border border-white/10"
                                   />
                                 ))}
                             </div>
                           )}
-                          {templatePreviewsLoading && (
+                          {stylePacksLoading && (
                             <Loader2 className="h-3.5 w-3.5 text-blue-400/50 animate-spin flex-shrink-0" />
                           )}
                           <ChevronRight className="h-3.5 w-3.5 text-blue-400/50 flex-shrink-0" />

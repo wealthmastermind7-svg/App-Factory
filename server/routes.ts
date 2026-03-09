@@ -11,7 +11,7 @@ import { getEASBuildStatus } from "./integrations/eas";
 import { syncRevenueCatMetrics, setupRevenueCatCatalog } from "./integrations/revenuecat";
 import { submitForASCReview, setupASCMonetization, uploadASCScreenshots } from "./integrations/asc";
 import sharp from "sharp";
-import { composeScreenshots, TEMPLATE_NAMES, type ComposedScreenshot } from "./integrations/screenshot-composer";
+import { composeScreenshots, TEMPLATE_NAMES, STYLE_PACKS, type StylePack, type ComposedScreenshot } from "./integrations/screenshot-composer";
 import { generateScreenshotCaptions, selectScreensForMarketing, type ScreenshotInput } from "./integrations/screenshot-captions";
 import { getSchedulerStatus, setMaxPerDay, setMaxParallel } from "./scheduler";
 
@@ -421,7 +421,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const project = await storage.getProjectById(req.params.id);
       if (!project) return res.status(404).json({ error: "Not found" });
 
-      const { captions: captionsOverride, templateIndex } = req.body as { captions?: string[]; templateIndex?: number };
+      const { captions: captionsOverride, packIndex } = req.body as { captions?: string[]; packIndex?: number };
 
       let screenshotInputs: ScreenshotInput[] = [];
       try {
@@ -468,7 +468,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         appSubtitle,
         project.category ?? "utilities",
         captions,
-        templateIndex,
+        packIndex,
       );
 
       // Cache full-res buffers
@@ -514,11 +514,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return res.status(400).json({ error: "No screenshots available. Run the design pipeline first." });
       }
 
-      // Use first 2 screenshots (duo-phone templates need a second one)
-      const previewScreens = screenshotInputs.slice(0, 2);
-      const sampleCaption = "Make life easier";
-      const THUMB_W = 310;
-      const CONCURRENCY = 4;
+      // Use up to 4 screens so dual-phone templates have variety
+      const previewScreens = screenshotInputs.slice(0, Math.min(4, screenshotInputs.length));
+      const THUMB_W = 280;
+      const CONCURRENCY = 3; // render 3 packs at a time
 
       const logs = await storage.getLogs(project.id);
       const asoLog = logs.find((l) => l.agent === "MercuryASO" && l.output?.includes("TITLE:"));
@@ -528,44 +527,48 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         if (m) appTitle = m[1].trim().slice(0, 30);
       }
 
-      const results: { index: number; name: string; dataUrl: string | null }[] = [];
+      // Sample captions for positions 0-2 in each pack preview
+      const sampleCaptions = ["Get started today", "Stay organised", "Work smarter"];
 
-      for (let batch = 0; batch < TEMPLATE_NAMES.length; batch += CONCURRENCY) {
-        const indices = Array.from(
-          { length: Math.min(CONCURRENCY, TEMPLATE_NAMES.length - batch) },
-          (_, j) => batch + j,
-        );
+      // For each pack, render 3 screenshots using the first 3 template indices in the sequence
+      const packResults: { index: number; name: string; description: string; thumbnails: (string | null)[] }[] = [];
+
+      for (let batch = 0; batch < STYLE_PACKS.length; batch += CONCURRENCY) {
+        const packSlice = STYLE_PACKS.slice(batch, batch + CONCURRENCY);
         const batchResults = await Promise.all(
-          indices.map(async (idx) => {
-            try {
-              const [composed] = await composeScreenshots(
-                previewScreens,
-                appTitle,
-                "",
-                project.category ?? "utilities",
-                [sampleCaption],
-                idx,
-              );
-              const thumb = await sharp(composed.buffer)
-                .resize(THUMB_W, null, { fit: "contain" })
-                .jpeg({ quality: 72 })
-                .toBuffer();
-              return {
-                index: idx,
-                name: TEMPLATE_NAMES[idx],
-                dataUrl: `data:image/jpeg;base64,${thumb.toString("base64")}`,
-              };
-            } catch (err) {
-              console.warn(`[TemplatePreviews] Template ${idx} failed:`, err);
-              return { index: idx, name: TEMPLATE_NAMES[idx], dataUrl: null };
-            }
+          packSlice.map(async (pack, j) => {
+            const packIdx = batch + j;
+            // Render 3 screenshots using positions 0, 1, 2 of the pack's sequence
+            const thumbPromises = [0, 1, 2].map(async (pos) => {
+              try {
+                const screens = previewScreens.slice(pos, pos + 2);
+                const actualScreens = screens.length > 0 ? screens : previewScreens.slice(0, 1);
+                const [composed] = await composeScreenshots(
+                  actualScreens,
+                  appTitle,
+                  "",
+                  project.category ?? "utilities",
+                  [sampleCaptions[pos]],
+                  packIdx,
+                );
+                const thumb = await sharp(composed.buffer)
+                  .resize(THUMB_W, null, { fit: "contain" })
+                  .jpeg({ quality: 70 })
+                  .toBuffer();
+                return `data:image/jpeg;base64,${thumb.toString("base64")}`;
+              } catch (err) {
+                console.warn(`[StylePacks] Pack ${packIdx} pos ${pos} failed:`, err);
+                return null;
+              }
+            });
+            const thumbnails = await Promise.all(thumbPromises);
+            return { index: packIdx, name: pack.name, description: pack.description, thumbnails };
           }),
         );
-        results.push(...batchResults);
+        packResults.push(...batchResults);
       }
 
-      results.sort((a, b) => a.index - b.index);
-      return res.json({ previews: results });
+      return res.json({ packs: packResults });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.error("[Routes] template-previews failed:", msg);
