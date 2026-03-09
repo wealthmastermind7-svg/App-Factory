@@ -22,7 +22,7 @@ import {
   ArrowLeft, Skull, Star, Users, TrendingUp,
   DollarSign, Shield, Upload, ChevronRight, Package, Trash2,
   Loader2, RefreshCw, ChevronDown, ChevronUp, Zap, ExternalLink, Copy, ImageIcon, Code, Download,
-  Lock, CheckCircle2, AlertCircle, Clock, Pencil
+  Lock, CheckCircle2, AlertCircle, Clock, Pencil, Palette
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
@@ -409,6 +409,15 @@ export default function ProjectDetail() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [lightboxIndex, composedPreviews]);
+
+  // Auto-load template previews as soon as Stage 2 is active so they're ready when the picker opens
+  useEffect(() => {
+    const isStage2 = captionPreview !== null && composedPreviews === null;
+    if (isStage2) {
+      loadTemplatePreviews();
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [captionPreview, composedPreviews]);
 
   const runAsoMutation = useMutation({
     mutationFn: () =>
@@ -1045,14 +1054,38 @@ export default function ProjectDetail() {
                         {/* Template selector */}
                         <button
                           data-testid="button-choose-template"
-                          className="w-full flex items-center justify-between px-2.5 py-2 rounded-md border border-border bg-muted/40 hover:bg-muted text-xs transition-colors"
+                          className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-blue-500/40 bg-blue-500/10 hover:bg-blue-500/15 transition-colors text-left"
                           onClick={() => { setTemplatePickerOpen(true); loadTemplatePreviews(); }}
                         >
-                          <span className="text-muted-foreground">Template</span>
-                          <span className="font-medium text-foreground flex items-center gap-1">
-                            {selectedTemplate === 'auto' ? 'Auto (variety)' : `#${selectedTemplate} · ${['Cinematic','Side Text','Dark Glow','Float Card','Bold Band','Diagonal','Neon','Tilt Right','Duo Phone','Top Bottom','Split Bold','Bubble Bg','Tilt Left','Full Color','Pill Badges','Glass Card','Duo Side'][selectedTemplate as number] ?? ''}`}
-                            <ChevronRight className="h-3 w-3 opacity-50" />
-                          </span>
+                          <Palette className="h-4 w-4 text-blue-400 flex-shrink-0" />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-[11px] font-semibold text-blue-300 leading-none mb-0.5">Visual Style</p>
+                            <p className="text-[10px] text-blue-400/70 truncate">
+                              {selectedTemplate === 'auto'
+                                ? 'Auto (variety of templates)'
+                                : `${['Cinematic','Side Text','Dark Glow','Float Card','Bold Band','Diagonal','Neon','Tilt Right','Duo Phone','Top Bottom','Split Bold','Bubble Bg','Tilt Left','Full Color','Pill Badges','Glass Card','Duo Side'][selectedTemplate as number] ?? `Template ${selectedTemplate}`}`}
+                            </p>
+                          </div>
+                          {/* Tiny thumbnail strip — shows up to 3 previews when loaded */}
+                          {templatePreviews && (
+                            <div className="flex gap-0.5 flex-shrink-0">
+                              {templatePreviews
+                                .filter(t => t.dataUrl)
+                                .slice(0, 3)
+                                .map(t => (
+                                  <img
+                                    key={t.index}
+                                    src={t.dataUrl!}
+                                    alt={t.name}
+                                    className="h-8 w-4 object-cover rounded-sm border border-white/10"
+                                  />
+                                ))}
+                            </div>
+                          )}
+                          {templatePreviewsLoading && (
+                            <Loader2 className="h-3.5 w-3.5 text-blue-400/50 animate-spin flex-shrink-0" />
+                          )}
+                          <ChevronRight className="h-3.5 w-3.5 text-blue-400/50 flex-shrink-0" />
                         </button>
 
                         <Button
