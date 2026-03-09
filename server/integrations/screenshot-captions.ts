@@ -46,6 +46,32 @@ export interface ScreenshotInput {
   html?: string;
 }
 
+// Ensure all "main" section screens appear in the selection (always guaranteed).
+// Inserts missing main screens right after the first item (hero), displacing
+// non-main screens from the tail if the list would exceed maxCount.
+function guaranteeMainScreens(
+  selected: ScreenshotInput[],
+  allScreens: ScreenshotInput[],
+  maxCount = 10,
+): ScreenshotInput[] {
+  const mainScreens = allScreens.filter(s => s.section === "main");
+  if (mainScreens.length === 0) return selected;
+
+  const missing = mainScreens.filter(m => !selected.includes(m));
+  if (missing.length === 0) return selected;
+
+  console.log(`[ScreenSelector] Force-inserting ${missing.length} main screen(s) into selection`);
+
+  // Keep hero (index 0) first, insert missing main screens right after, then rest
+  const [hero, ...rest] = selected;
+  const restWithoutMissing = rest.filter(s => !missing.includes(s));
+  const merged = hero
+    ? [hero, ...missing, ...restWithoutMissing]
+    : [...missing, ...restWithoutMissing];
+
+  return merged.slice(0, maxCount);
+}
+
 export async function selectScreensForMarketing(
   screens: ScreenshotInput[],
   appName: string,
@@ -54,7 +80,8 @@ export async function selectScreensForMarketing(
 ): Promise<ScreenshotInput[]> {
   if (screens.length <= 10) {
     console.log(`[ScreenSelector] Only ${screens.length} screens — skipping selection`);
-    return screens;
+    // Still guarantee main screens appear early (after hero at index 0)
+    return guaranteeMainScreens(screens, screens, 10);
   }
 
   const screenList = screens.map((s, i) =>
@@ -102,15 +129,15 @@ Example: [0, 3, 1, 7, 2, 5, 4, 8, 6, 9]`;
       if (valid.length >= 3) {
         const selected = valid.map(i => screens[i]);
         console.log(`[ScreenSelector] Gemini selected ${selected.length} screens from ${screens.length}: [${valid.join(",")}]`);
-        return selected;
+        return guaranteeMainScreens(selected, screens);
       }
     }
 
     console.warn(`[ScreenSelector] Gemini response could not be parsed — using first 10`);
-    return screens.slice(0, 10);
+    return guaranteeMainScreens(screens.slice(0, 10), screens);
   } catch (err) {
     console.warn(`[ScreenSelector] Gemini failed — using first 10: ${err instanceof Error ? err.message : String(err)}`);
-    return screens.slice(0, 10);
+    return guaranteeMainScreens(screens.slice(0, 10), screens);
   }
 }
 
