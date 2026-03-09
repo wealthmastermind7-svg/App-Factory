@@ -403,6 +403,19 @@ ${staticBlueprint}`;
       } finally {
         stitchInProgress.delete(project.id);
       }
+      if (stitchScreens.length === 0) {
+        console.error(`[Engine] AI design pipeline returned no screens for "${project.name}" — visual mockup generation failed — pipeline will gate at ready_for_eas`);
+        try {
+          await storage.createLog({
+            projectId: project.id,
+            agent: "VulcanExpoBuilder",
+            phase: "ready_for_eas",
+            message: `AI design pipeline returned no screen mockups for "${project.name}" — visual design generation failed`,
+            level: "error",
+            output: null,
+          });
+        } catch {}
+      }
     }
 
     if (stitchScreens.length > 0) {
@@ -784,6 +797,28 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
             level: "info",
             output: aiAppCode.slice(0, 2000),
           });
+        }
+
+        // Gate: require visual design mockups before advancing to uploaded
+        const afterCodeProject = await storage.getProjectById(project.id);
+        let hasMockups = false;
+        try {
+          const parsed = JSON.parse((afterCodeProject?.stitchScreenshots as string) ?? "[]");
+          hasMockups = Array.isArray(parsed) && parsed.length > 0;
+        } catch {}
+
+        if (!hasMockups) {
+          console.error(`[Engine] GATE BLOCKED — no visual mockups for "${freshProject.name}" — holding at ready_for_eas`);
+          await storage.createLog({
+            projectId: project.id,
+            agent: "VulcanExpoBuilder",
+            phase: "ready_for_eas",
+            message: `Visual design generation failed — app cannot complete without screen mockups. Click 'Retry Phase' to try again.`,
+            level: "error",
+            output: null,
+          });
+          await storage.updateProject(project.id, { runStatus: "idle" });
+          return;
         }
 
         // Publish to Expo Snack for instant Expo Go QR preview

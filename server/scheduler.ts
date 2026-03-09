@@ -5,7 +5,7 @@ import { triggerAppStoreSubmission, getEASSubmissionStatus } from "./integration
 import { ensureASCApp } from "./integrations/apple-credentials";
 import { publishToSnack } from "./integrations/snack";
 
-let maxParallel = 1;
+let maxParallel = 3;
 let maxPerDay = 3;
 const DISCOVERY_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const HEALTH_CHECK_INTERVAL_MS = 90 * 1000;
