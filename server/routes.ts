@@ -10,9 +10,26 @@ import { generateGeminiDesignSpec, parseGeminiSpec } from "./integrations/gemini
 import { getEASBuildStatus } from "./integrations/eas";
 import { syncRevenueCatMetrics, setupRevenueCatCatalog } from "./integrations/revenuecat";
 import { submitForASCReview, setupASCMonetization, uploadASCScreenshots } from "./integrations/asc";
-import { composeStitchScreenshots } from "./integrations/screenshot-composer";
+import sharp from "sharp";
+import { composeStitchScreenshots, type ComposedScreenshot } from "./integrations/screenshot-composer";
 import { generateScreenshotCaptions, selectScreensForMarketing, type ScreenshotInput } from "./integrations/screenshot-captions";
 import { getSchedulerStatus, setMaxPerDay, setMaxParallel } from "./scheduler";
+
+// ─── Preview cache: full-res composed screenshots cached in memory per project ─
+// Entries expire after 60 minutes — user must re-compose if too slow to upload.
+interface PreviewCacheEntry {
+  screenshots: ComposedScreenshot[];
+  timestamp: number;
+}
+const previewCache = new Map<string, PreviewCacheEntry>();
+const PREVIEW_TTL_MS = 60 * 60 * 1000; // 60 minutes
+
+function purgeExpiredPreviews() {
+  const now = Date.now();
+  Array.from(previewCache.entries()).forEach(([key, entry]) => {
+    if (now - entry.timestamp > PREVIEW_TTL_MS) previewCache.delete(key);
+  });
+}
 
 function slugify(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -393,6 +410,147 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.error("[Routes] preview-captions failed:", msg);
+      return res.status(500).json({ error: msg });
+    }
+  });
+
+  // Compose screenshots for visual preview — returns base64 thumbnails, caches full-res in memory
+  app.post("/api/projects/:id/compose-preview", async (req, res) => {
+    try {
+      purgeExpiredPreviews();
+      const project = await storage.getProjectById(req.params.id);
+      if (!project) return res.status(404).json({ error: "Not found" });
+
+      const { captions: captionsOverride } = req.body as { captions?: string[] };
+
+      let screenshotInputs: ScreenshotInput[] = [];
+      try {
+        screenshotInputs = JSON.parse((project as any).stitchScreenshots ?? "[]");
+      } catch {
+        return res.status(400).json({ error: "No screenshots found for this project. Run the design pipeline first." });
+      }
+      if (screenshotInputs.length === 0) {
+        return res.status(400).json({ error: "No screenshots found. Run the design pipeline first." });
+      }
+
+      const marketingScreens = await selectScreensForMarketing(
+        screenshotInputs,
+        project.name,
+        project.description ?? "",
+        project.category ?? "utilities",
+      );
+
+      const logs = await storage.getLogs(project.id);
+      const asoLog = logs.find((l) => l.agent === "MercuryASO" && l.output?.includes("TITLE:"));
+      let appTitle = project.name;
+      let appSubtitle = "";
+      if (asoLog?.output) {
+        const titleMatch = asoLog.output.match(/TITLE:\s*(.+)/i);
+        const subtitleMatch = asoLog.output.match(/SUBTITLE:\s*(.+)/i);
+        if (titleMatch) appTitle = titleMatch[1].trim().slice(0, 30);
+        if (subtitleMatch) appSubtitle = subtitleMatch[1].trim().slice(0, 30);
+      }
+
+      const captions = (captionsOverride && captionsOverride.length > 0)
+        ? captionsOverride
+        : await generateScreenshotCaptions(
+          project.name,
+          project.description ?? "",
+          project.category ?? "utilities",
+          marketingScreens,
+          appTitle,
+          appSubtitle,
+        );
+
+      const composed = await composeStitchScreenshots(
+        marketingScreens,
+        appTitle,
+        project.category ?? "utilities",
+        captions,
+      );
+
+      // Cache full-res buffers
+      const previewId = `${project.id}_${Date.now()}`;
+      previewCache.set(project.id, { screenshots: composed, timestamp: Date.now() });
+
+      // Downscale to ~25% for fast browser transfer (≈310×672px)
+      const THUMB_W = 310;
+      const previews = await Promise.all(
+        composed.map(async (shot, index) => {
+          const thumb = await sharp(shot.buffer)
+            .resize(THUMB_W, null, { fit: "contain" })
+            .jpeg({ quality: 82 })
+            .toBuffer();
+          return {
+            dataUrl: `data:image/jpeg;base64,${thumb.toString("base64")}`,
+            fileName: shot.fileName,
+            index,
+          };
+        })
+      );
+
+      return res.json({ previewId, previews, composedCount: composed.length });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error("[Routes] compose-preview failed:", msg);
+      return res.status(500).json({ error: msg });
+    }
+  });
+
+  // Upload cached composed screenshots to App Store Connect
+  app.post("/api/projects/:id/upload-previewed", async (req, res) => {
+    try {
+      const project = await storage.getProjectById(req.params.id);
+      if (!project) return res.status(404).json({ error: "Not found" });
+
+      const { previewId, ascBundleId } = req.body as { previewId?: string; ascBundleId?: string };
+
+      const cached = previewCache.get(project.id);
+      const isExpired = !cached || (Date.now() - cached.timestamp > PREVIEW_TTL_MS);
+
+      if (isExpired) {
+        previewCache.delete(project.id);
+        return res.status(410).json({
+          expired: true,
+          message: "Preview expired — please re-compose your screenshots.",
+        });
+      }
+
+      if (ascBundleId && ascBundleId !== (project as any).ascBundleId) {
+        await storage.updateProject(project.id, { ascBundleId } as any);
+      }
+
+      await storage.createLog({
+        projectId: project.id,
+        agent: "MercuryASO",
+        phase: "aso",
+        level: "info",
+        message: "Uploading to ASC",
+        output: `Uploading ${cached.screenshots.length} composed screenshots to App Store Connect…`,
+      });
+
+      const uploadResult = await uploadASCScreenshots(project, cached.screenshots, ascBundleId);
+      previewCache.delete(project.id);
+
+      await storage.createLog({
+        projectId: project.id,
+        agent: "MercuryASO",
+        phase: "aso",
+        level: uploadResult.ok ? "success" : "warn",
+        message: uploadResult.ok ? "Screenshots uploaded" : "Screenshots note",
+        output: uploadResult.message ?? `Uploaded ${uploadResult.uploadedCount} screenshots`,
+      });
+
+      return res.json({
+        ok: uploadResult.ok,
+        composedCount: cached.screenshots.length,
+        uploadedCount: uploadResult.uploadedCount,
+        screenshotSetId: uploadResult.screenshotSetId,
+        message: uploadResult.message,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error("[Routes] upload-previewed failed:", msg);
       return res.status(500).json({ error: msg });
     }
   });

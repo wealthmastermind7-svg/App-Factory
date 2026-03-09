@@ -524,7 +524,105 @@ function tplNeon(p: Palette, headline: string, subline: string, _category: strin
   return { svg, phone: { x: phoneX, y: phoneY, w: phoneW, h: phoneH, bgHex: p.dark } };
 }
 
-const TEMPLATES = [tplCinematic, tplSplitBold, tplDarkGlow, tplFloatCard, tplBoldBand, tplFullColor, tplNeon];
+// TEMPLATE 7 — TILT RIGHT
+// Single phone with subtle 3D perspective tilt, left-aligned bold headline, rich gradient bg
+function tplTiltRight(p: Palette, headline: string, subline: string, category: string): Template {
+  const W = CANVAS_W, H = CANVAS_H;
+  const phoneW = 720;
+  const phoneH = Math.round(phoneW / 0.462);
+  const phoneX = Math.round(W * 0.10);
+  const phoneY = Math.round((H - phoneH) / 2) + 60;
+
+  const titleLines = wrapText(headline, 14);
+  const titleSize = titleLines.length > 2 ? 100 : 118;
+  const titleX = Math.round(W * 0.56);
+  const titleY = Math.round(H * 0.24);
+
+  const titleSvg = titleLines.map((l, i) =>
+    `<text x="${titleX}" y="${titleY + i * titleSize * 1.08}" font-size="${titleSize}" font-weight="900" fill="white" text-anchor="start" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="-3">${esc(l)}</text>`
+  ).join("\n");
+
+  const catY = Math.round(H * 0.14);
+  const subY = titleY + titleLines.length * titleSize * 1.08 + 44;
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+  <defs>
+    <linearGradient id="g7" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="${p.dark}"/>
+      <stop offset="55%" stop-color="${darkenHex(p.primary, 0.3)}"/>
+      <stop offset="100%" stop-color="${p.secondary}"/>
+    </linearGradient>
+    <radialGradient id="glow7" cx="75%" cy="50%" r="55%">
+      <stop offset="0%" stop-color="${hexAlpha(p.primary, 0.35)}"/>
+      <stop offset="100%" stop-color="transparent"/>
+    </radialGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#g7)"/>
+  <rect width="${W}" height="${H}" fill="url(#glow7)"/>
+  <rect x="${titleX - 16}" y="${catY - 22}" width="200" height="38" rx="19" fill="${hexAlpha("#ffffff", 0.15)}"/>
+  <text x="${titleX - 8}" y="${catY}" font-size="20" font-weight="700" fill="white" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="4">${esc(category.toUpperCase())}</text>
+  ${titleSvg}
+  <rect x="${titleX - 16}" y="${subY - titleSize * 0.95}" width="${Math.round(W * 0.38)}" height="4" rx="2" fill="${hexAlpha(p.accent, 0.6)}"/>
+  ${subline ? `<text x="${titleX}" y="${subY}" font-size="34" font-weight="400" fill="${hexAlpha("#ffffff", 0.7)}" font-family="'Helvetica Neue',Arial,sans-serif">${esc(subline)}</text>` : ""}
+  <circle cx="${Math.round(W * 0.22)}" cy="${H - 180}" r="180" fill="${hexAlpha(p.primary, 0.12)}"/>
+</svg>`;
+
+  return { svg, phone: { x: phoneX, y: phoneY, w: phoneW, h: phoneH, bgHex: p.dark } };
+}
+
+// TEMPLATE 8 — DUO PHONE
+// Two phones: large one front-left, smaller one behind-right. Classic AppScreens-style dual layout.
+function tplDuoPhone(p: Palette, headline: string, subline: string, _category: string): Template {
+  const W = CANVAS_W, H = CANVAS_H;
+
+  // Front phone — left-centre, larger
+  const frontW = 640;
+  const frontH = Math.round(frontW / 0.462);
+  const frontX = Math.round(W * 0.04);
+  const frontY = Math.round((H - frontH) / 2) + 60;
+
+  // Back phone — right, smaller and slightly behind
+  const backW = Math.round(frontW * 0.75);
+  const backH = Math.round(backW / 0.462);
+  const backX = Math.round(W * 0.48);
+  const backY = frontY + Math.round(frontH * 0.08);
+
+  const titleLines = wrapText(headline, 20);
+  const titleSize = titleLines.length > 2 ? 88 : 106;
+  const titleY = Math.round(H * 0.09);
+
+  const titleSvg = titleLines.map((l, i) =>
+    `<text x="${W / 2}" y="${titleY + i * titleSize * 1.08}" font-size="${titleSize}" font-weight="900" fill="white" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="-3">${esc(l)}</text>`
+  ).join("\n");
+
+  const dotY = H - 96;
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+  <defs>
+    <linearGradient id="g8" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="${p.primary}"/>
+      <stop offset="100%" stop-color="${darkenHex(p.secondary, 0.2)}"/>
+    </linearGradient>
+    <radialGradient id="glow8" cx="50%" cy="60%" r="52%">
+      <stop offset="0%" stop-color="${hexAlpha(p.accent, 0.18)}"/>
+      <stop offset="100%" stop-color="transparent"/>
+    </radialGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#g8)"/>
+  <rect width="${W}" height="${H}" fill="url(#glow8)"/>
+  ${titleSvg}
+  ${subline ? `<text x="${W / 2}" y="${titleY + titleLines.length * titleSize * 1.08 + 36}" font-size="34" font-weight="400" fill="${hexAlpha("#ffffff", 0.72)}" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif">${esc(subline)}</text>` : ""}
+  <circle cx="${W / 2}" cy="${H * 0.6}" r="300" fill="${hexAlpha("#000000", 0.08)}"/>
+  <circle cx="${dotY - 30}" cy="${dotY}" r="7" fill="${hexAlpha("#ffffff", 0.5)}"/>
+  <circle cx="${dotY + 4}" cy="${dotY}" r="11" fill="white"/>
+  <circle cx="${dotY + 34}" cy="${dotY}" r="7" fill="${hexAlpha("#ffffff", 0.5)}"/>
+</svg>`;
+
+  // Return front phone coords as the primary — back phone is rendered separately in composeScreenshots
+  return { svg, phone: { x: frontX, y: frontY, w: frontW, h: frontH, bgHex: p.primary } };
+}
+
+const TEMPLATES = [tplCinematic, tplSplitBold, tplDarkGlow, tplFloatCard, tplBoldBand, tplFullColor, tplNeon, tplTiltRight, tplDuoPhone];
 
 // ─── Image fetch ─────────────────────────────────────────────────────────
 
@@ -570,18 +668,52 @@ function buildPhoneFrameSvg(px: number, py: number, pw: number, ph: number, cw: 
   const hiY = py + ph - Math.round(ph * 0.022) - hiH;
 
   const innerInset = strokeW + 2;
+  const sid = `fr_${px}_${py}`;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${cw}" height="${ch}">
+  <defs>
+    <linearGradient id="${sid}_sh" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.18)"/>
+      <stop offset="40%" stop-color="rgba(255,255,255,0.04)"/>
+      <stop offset="100%" stop-color="rgba(0,0,0,0.10)"/>
+    </linearGradient>
+    <clipPath id="${sid}_clip">
+      <rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="${rx}" ry="${rx}"/>
+    </clipPath>
+    <filter id="${sid}_shadow" x="-15%" y="-8%" width="130%" height="120%">
+      <feDropShadow dx="0" dy="40" stdDeviation="50" flood-color="rgba(0,0,0,0.55)"/>
+    </filter>
+  </defs>
   <rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="${rx}" ry="${rx}"
-        fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="${strokeW}"/>
+        fill="none" filter="url(#${sid}_shadow)"/>
+  <rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="${rx}" ry="${rx}"
+        fill="url(#${sid}_sh)" clip-path="url(#${sid}_clip)"/>
+  <rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="${rx}" ry="${rx}"
+        fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="${strokeW}"/>
   <rect x="${px + innerInset}" y="${py + innerInset}" width="${pw - innerInset * 2}" height="${ph - innerInset * 2}"
         rx="${Math.max(0, rx - innerInset)}" ry="${Math.max(0, rx - innerInset)}"
-        fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="${Math.max(3, strokeW - 2)}"/>
+        fill="none" stroke="rgba(0,0,0,0.30)" stroke-width="${Math.max(3, strokeW - 2)}"/>
   <rect x="${diX}" y="${diY}" width="${diW}" height="${diH}" rx="${diRx}" ry="${diRx}"
         fill="black"/>
   <rect x="${hiX}" y="${hiY}" width="${hiW}" height="${hiH}" rx="${hiRx}" ry="${hiRx}"
         fill="rgba(255,255,255,0.55)"/>
 </svg>`;
+}
+
+// ─── 3D-Tilt helper: returns an SVG matrix transform string for mild Y-axis perspective tilt ──
+// scaleX slightly narrowed, small shear-Y, translateX to re-centre
+function matrixTilt(px: number, py: number, pw: number, ph: number, dir: "left" | "right"): string {
+  // Perspective coefficients — subtle so phones still look natural
+  const sx = 0.91;
+  const shearX = dir === "right" ? 0.08 : -0.08;
+  const shearY = dir === "right" ? -0.02 : 0.02;
+  const sy = 0.97;
+  const cx = px + pw / 2;
+  const cy = py + ph / 2;
+  // Translate to origin, apply matrix, translate back
+  const tx = cx - sx * cx - shearX * cy;
+  const ty = cy - shearY * cx - sy * cy;
+  return `matrix(${sx},${shearY},${shearX},${sy},${tx.toFixed(1)},${ty.toFixed(1)})`;
 }
 
 // ─── Stitch composer ─────────────────────────────────────────────────────
@@ -751,7 +883,40 @@ export async function composeStitchScreenshots(
   return results;
 }
 
-// ─── Main composer ───────────────────────────────────────────────────────
+// ─── Utility: composite a single phone screen into a canvas layer ────────────
+async function compositePhone(
+  url: string,
+  phone: PhoneRegion,
+  layers: sharp.OverlayOptions[],
+  tiltDir?: "left" | "right",
+): Promise<void> {
+  const mockupRaw = await fetchImageBuffer(url);
+  if (!mockupRaw) return;
+
+  const phoneBg = hexToRgb(phone.bgHex);
+  const resized = await sharp(mockupRaw)
+    .resize(phone.w, phone.h, {
+      fit: "contain",
+      background: { r: phoneBg.r, g: phoneBg.g, b: phoneBg.b, alpha: 0 },
+    })
+    .png()
+    .toBuffer();
+
+  const clampedLeft = Math.max(0, Math.min(phone.x, CANVAS_W - 1));
+  const clampedTop = Math.max(0, Math.min(phone.y, CANVAS_H - 1));
+
+  if (tiltDir) {
+    // Wrap the resized phone in an SVG that applies the matrix tilt
+    const transform = matrixTilt(phone.x, phone.y, phone.w, phone.h, tiltDir);
+    const tiltSvg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${CANVAS_W}" height="${CANVAS_H}">
+      <image href="data:image/png;base64,${resized.toString("base64")}" x="${phone.x}" y="${phone.y}" width="${phone.w}" height="${phone.h}" transform="${transform}"/>
+    </svg>`;
+    const tiltBuf = await sharp(Buffer.from(tiltSvg)).png().toBuffer();
+    layers.push({ input: tiltBuf, left: 0, top: 0 });
+  } else {
+    layers.push({ input: resized, left: clampedLeft, top: clampedTop });
+  }
+}
 
 export async function composeScreenshots(
   screenshots: ScreenshotInput[],
@@ -770,7 +935,8 @@ export async function composeScreenshots(
       const headline = i === 0 ? appTitle : (captionText ?? title);
       const subline = i === 0 ? appSubtitle : "";
 
-      const tplFn = TEMPLATES[i % TEMPLATES.length];
+      const tplIdx = i % TEMPLATES.length;
+      const tplFn = TEMPLATES[tplIdx];
       const { svg, phone } = tplFn(palette, headline, subline, category);
 
       const svgBuf = await sharp(Buffer.from(svg)).png().toBuffer();
@@ -782,32 +948,45 @@ export async function composeScreenshots(
 
       const layers: sharp.OverlayOptions[] = [{ input: svgBuf, left: 0, top: 0 }];
 
-      const mockupRaw = await fetchImageBuffer(url);
-      if (mockupRaw) {
-        const phoneBg = hexToRgb(phone.bgHex);
-        const resized = await sharp(mockupRaw)
-          .resize(phone.w, phone.h, {
-            fit: "contain",
-            background: { r: phoneBg.r, g: phoneBg.g, b: phoneBg.b, alpha: 0 },
-          })
-          .png()
-          .toBuffer();
+      if (tplFn === tplDuoPhone) {
+        // DuoPhone: render back phone first (smaller, behind), then front phone on top
+        const backW = Math.round(phone.w * (0.75 / 0.85)); // back phone from template
+        const backH = Math.round(backW / 0.462);
+        const backX = Math.round(CANVAS_W * 0.48);
+        const backY = phone.y + Math.round(phone.h * 0.08);
+        const backPhone: PhoneRegion = { x: backX, y: backY, w: backW, h: backH, bgHex: phone.bgHex };
 
-        const clampedLeft = Math.max(0, Math.min(phone.x, CANVAS_W - 1));
-        const clampedTop = Math.max(0, Math.min(phone.y, CANVAS_H - 1));
-        layers.push({ input: resized, left: clampedLeft, top: clampedTop });
+        // Back phone at 80% opacity — render as slightly dimmed
+        await compositePhone(url, backPhone, layers);
+        const backFrameSvg = buildPhoneFrameSvg(backX, backY, backW, backH, CANVAS_W, CANVAS_H);
+        const backFrameBuf = await sharp(Buffer.from(backFrameSvg)).png().toBuffer();
+        layers.push({ input: backFrameBuf, left: 0, top: 0 });
+
+        // Front phone
+        await compositePhone(url, phone, layers);
+        const frontFrameSvg = buildPhoneFrameSvg(phone.x, phone.y, phone.w, phone.h, CANVAS_W, CANVAS_H);
+        const frontFrameBuf = await sharp(Buffer.from(frontFrameSvg)).png().toBuffer();
+        layers.push({ input: frontFrameBuf, left: 0, top: 0 });
+      } else if (tplFn === tplTiltRight) {
+        // TiltRight: apply perspective tilt transform
+        await compositePhone(url, phone, layers, "right");
+        const frameSvg = buildPhoneFrameSvg(phone.x, phone.y, phone.w, phone.h, CANVAS_W, CANVAS_H);
+        const frameBuf = await sharp(Buffer.from(frameSvg)).png().toBuffer();
+        layers.push({ input: frameBuf, left: 0, top: 0 });
+      } else {
+        // Standard single phone
+        await compositePhone(url, phone, layers);
+        const frameSvg = buildPhoneFrameSvg(phone.x, phone.y, phone.w, phone.h, CANVAS_W, CANVAS_H);
+        const frameBuf = await sharp(Buffer.from(frameSvg)).png().toBuffer();
+        layers.push({ input: frameBuf, left: 0, top: 0 });
       }
-
-      const frameSvg = buildPhoneFrameSvg(phone.x, phone.y, phone.w, phone.h, CANVAS_W, CANVAS_H);
-      const frameBuf = await sharp(Buffer.from(frameSvg)).png().toBuffer();
-      layers.push({ input: frameBuf, left: 0, top: 0 });
 
       const pngBuf = await baseCanvas.composite(layers).png({ compressionLevel: 6 }).toBuffer();
       const md5 = createHash("md5").update(pngBuf).digest("hex");
       const fileName = `screenshot-${i + 1}-${Date.now()}.png`;
 
       results.push({ buffer: pngBuf, md5, fileName, fileSize: pngBuf.length });
-      console.log(`[ScreenshotComposer] Screenshot ${i + 1} (tpl:${i % TEMPLATES.length}, caption:"${headline.slice(0, 20)}"): ${Math.round(pngBuf.length / 1024)}KB`);
+      console.log(`[ScreenshotComposer] Screenshot ${i + 1} (tpl:${tplIdx}, caption:"${headline.slice(0, 20)}"): ${Math.round(pngBuf.length / 1024)}KB`);
     } catch (err) {
       console.error(`[ScreenshotComposer] Failed screenshot ${i + 1}:`, err);
     }

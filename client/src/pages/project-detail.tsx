@@ -232,11 +232,28 @@ export default function ProjectDetail() {
   const [captionPreview, setCaptionPreview] = useState<CaptionPreview | null>(null);
   const [editedCaptions, setEditedCaptions] = useState<string[]>([]);
 
+  type ComposedPreview = { dataUrl: string; fileName: string; index: number };
+  const [composedPreviews, setComposedPreviews] = useState<ComposedPreview[] | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
   useEffect(() => {
     if (project) {
       setAscBundleIdInput((project as any).ascBundleId ?? project.bundleId ?? "");
     }
   }, [project?.id]);
+
+  useEffect(() => {
+    if (lightboxIndex === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { setLightboxIndex(null); return; }
+      if (!composedPreviews) return;
+      if (e.key === "ArrowRight") setLightboxIndex((i) => i === null ? null : Math.min(i + 1, composedPreviews.length - 1));
+      if (e.key === "ArrowLeft") setLightboxIndex((i) => i === null ? null : Math.max(i - 1, 0));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [lightboxIndex, composedPreviews]);
 
   const runAsoMutation = useMutation({
     mutationFn: () =>
@@ -327,6 +344,55 @@ export default function ProjectDetail() {
     },
     onError: () => {
       toast({ title: "Error", description: "Screenshot generation failed.", variant: "destructive" });
+    },
+  });
+
+  const composePreviewMutation = useMutation({
+    mutationFn: () =>
+      apiRequest("POST", `/api/projects/${project?.id}/compose-preview`, {
+        captions: editedCaptions.length > 0 ? editedCaptions : undefined,
+      }).then((r) => r.json() as Promise<{ previewId: string; previews: ComposedPreview[]; composedCount: number; error?: string }>),
+    onSuccess: (data) => {
+      if (data.error) {
+        toast({ title: "Compose error", description: data.error, variant: "destructive" });
+        return;
+      }
+      setComposedPreviews(data.previews);
+      setPreviewId(data.previewId);
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to compose screenshots.", variant: "destructive" });
+    },
+  });
+
+  const uploadPreviewedMutation = useMutation({
+    mutationFn: () =>
+      apiRequest("POST", `/api/projects/${project?.id}/upload-previewed`, {
+        previewId,
+        ascBundleId: ascBundleIdInput || undefined,
+      }).then((r) => r.json() as Promise<{ ok: boolean; composedCount?: number; uploadedCount?: number; message?: string; expired?: boolean; error?: string }>),
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/logs", project?.id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/logs"] });
+      if (data.expired) {
+        setComposedPreviews(null);
+        setPreviewId(null);
+        toast({ title: "Preview expired", description: "Preview timed out. Please re-compose your screenshots.", variant: "destructive" });
+        return;
+      }
+      if (data.error) {
+        toast({ title: "Upload note", description: data.error, variant: "destructive" });
+        return;
+      }
+      toast({
+        title: data.ok ? "Screenshots uploaded" : "Upload note",
+        description: data.ok
+          ? `${data.uploadedCount} of ${data.composedCount} screenshots uploaded to App Store Connect`
+          : (data.message ?? "Upload complete"),
+      });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Upload to App Store Connect failed.", variant: "destructive" });
     },
   });
 
@@ -595,103 +661,215 @@ export default function ProjectDetail() {
             let hasShots = false;
             try { hasShots = JSON.parse((project as any).stitchScreenshots ?? "[]").length > 0; } catch {}
             if (!hasShots) return null;
-            const captionsReady = captionPreview !== null;
+
+            const stage = composedPreviews !== null ? 3 : captionPreview !== null ? 2 : 1;
+
             return (
-              <Card data-testid="card-asc-screenshots" className="border-blue-500/30 bg-blue-500/5">
-                <CardHeader className="px-4 pt-4 pb-2">
-                  <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                    <ImageIcon className="h-4 w-4 text-blue-400" />
-                    App Store Screenshots
-                    <div className="ml-auto flex items-center gap-1.5">
-                      {captionsReady && (
-                        <Badge variant="outline" className="text-[10px] px-1.5 py-0.5 border-blue-500/40 text-blue-500">
-                          {editedCaptions.length} headings ready
-                        </Badge>
-                      )}
-                      <Badge variant="outline" className="text-[10px] px-1.5 py-0.5 border-border">1242×2688</Badge>
+              <>
+                {/* Lightbox overlay */}
+                {lightboxIndex !== null && composedPreviews && (
+                  <div
+                    data-testid="lightbox-overlay"
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/90"
+                    onClick={() => setLightboxIndex(null)}
+                  >
+                    <button
+                      data-testid="button-lightbox-close"
+                      className="absolute top-4 right-4 text-white/70 hover:text-white text-2xl font-bold w-10 h-10 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 transition-colors"
+                      onClick={(e) => { e.stopPropagation(); setLightboxIndex(null); }}
+                    >✕</button>
+                    <button
+                      data-testid="button-lightbox-prev"
+                      className="absolute left-4 top-1/2 -translate-y-1/2 text-white/70 hover:text-white w-10 h-10 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 transition-colors disabled:opacity-30"
+                      disabled={lightboxIndex === 0}
+                      onClick={(e) => { e.stopPropagation(); setLightboxIndex(Math.max(0, lightboxIndex - 1)); }}
+                    >←</button>
+                    <img
+                      data-testid={`lightbox-image-${lightboxIndex}`}
+                      src={composedPreviews[lightboxIndex].dataUrl}
+                      alt={`Screenshot ${lightboxIndex + 1}`}
+                      className="max-w-[90vw] max-h-[90vh] object-contain rounded-xl shadow-2xl"
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                    <button
+                      data-testid="button-lightbox-next"
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-white/70 hover:text-white w-10 h-10 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 transition-colors disabled:opacity-30"
+                      disabled={lightboxIndex === composedPreviews.length - 1}
+                      onClick={(e) => { e.stopPropagation(); setLightboxIndex(Math.min(composedPreviews.length - 1, lightboxIndex + 1)); }}
+                    >→</button>
+                    <div className="absolute bottom-5 left-1/2 -translate-x-1/2 text-white/60 text-sm">
+                      {lightboxIndex + 1} / {composedPreviews.length}
                     </div>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="px-4 pb-4 pt-0 space-y-3">
-                  {!captionsReady ? (
-                    <>
-                      <p className="text-xs text-muted-foreground leading-relaxed">
-                        Generate branded App Store screenshots with premium templates. Preview and edit the AI-written headings before composing and uploading to App Store Connect.
-                      </p>
-                      <Button
-                        size="sm"
-                        data-testid="button-preview-captions"
-                        className="gap-1.5 w-full text-xs bg-blue-600 hover:bg-blue-700 text-white border-0"
-                        onClick={() => previewCaptionsMutation.mutate()}
-                        disabled={previewCaptionsMutation.isPending}
-                      >
-                        {previewCaptionsMutation.isPending ? (
-                          <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Generating headings…</>
-                        ) : (
-                          <><ImageIcon className="h-3.5 w-3.5" /> Preview &amp; Edit Headings</>
+                  </div>
+                )}
+
+                <Card data-testid="card-asc-screenshots" className="border-blue-500/30 bg-blue-500/5">
+                  <CardHeader className="px-4 pt-4 pb-2">
+                    <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                      <ImageIcon className="h-4 w-4 text-blue-400" />
+                      App Store Screenshots
+                      <div className="ml-auto flex items-center gap-1.5">
+                        {stage === 2 && (
+                          <Badge variant="outline" className="text-[10px] px-1.5 py-0.5 border-blue-500/40 text-blue-500">
+                            {editedCaptions.length} headings ready
+                          </Badge>
                         )}
-                      </Button>
-                    </>
-                  ) : (
-                    <>
-                      <div className="space-y-2">
+                        {stage === 3 && (
+                          <Badge variant="outline" className="text-[10px] px-1.5 py-0.5 border-emerald-500/40 text-emerald-500">
+                            {composedPreviews!.length} composed
+                          </Badge>
+                        )}
+                        <Badge variant="outline" className="text-[10px] px-1.5 py-0.5 border-border">1242×2688</Badge>
+                      </div>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="px-4 pb-4 pt-0 space-y-3">
+
+                    {/* Stage 1 — Generate headings */}
+                    {stage === 1 && (
+                      <>
+                        <p className="text-xs text-muted-foreground leading-relaxed">
+                          Generate branded App Store screenshots with premium templates — including 3D-style phone mockups, tilted devices, and dual-phone layouts. Preview and edit AI-written headings before composing.
+                        </p>
+                        <Button
+                          size="sm"
+                          data-testid="button-preview-captions"
+                          className="gap-1.5 w-full text-xs bg-blue-600 hover:bg-blue-700 text-white border-0"
+                          onClick={() => previewCaptionsMutation.mutate()}
+                          disabled={previewCaptionsMutation.isPending}
+                        >
+                          {previewCaptionsMutation.isPending ? (
+                            <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Generating headings…</>
+                          ) : (
+                            <><ImageIcon className="h-3.5 w-3.5" /> Preview &amp; Edit Headings</>
+                          )}
+                        </Button>
+                      </>
+                    )}
+
+                    {/* Stage 2 — Edit headings → Compose */}
+                    {stage === 2 && captionPreview && (
+                      <>
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <p className="text-xs font-medium text-foreground">Screenshot headings</p>
+                            <button
+                              data-testid="button-reset-captions"
+                              className="text-[10px] text-muted-foreground hover:text-foreground underline"
+                              onClick={() => { setCaptionPreview(null); setEditedCaptions([]); setComposedPreviews(null); setPreviewId(null); }}
+                            >
+                              Reset
+                            </button>
+                          </div>
+                          <p className="text-[10px] text-muted-foreground leading-relaxed">
+                            Edit the headline for each screenshot, then click Compose to see actual designed images.
+                          </p>
+                          <div className="space-y-2 max-h-64 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border">
+                            {editedCaptions.map((caption, i) => (
+                              <div key={i} className="space-y-0.5" data-testid={`caption-row-${i}`}>
+                                <label className="text-[10px] text-muted-foreground truncate block">
+                                  {i + 1}. {captionPreview.screenTitles[i] ?? `Screen ${i + 1}`}
+                                </label>
+                                <input
+                                  data-testid={`input-caption-${i}`}
+                                  type="text"
+                                  value={caption}
+                                  maxLength={35}
+                                  onChange={(e) => {
+                                    const next = [...editedCaptions];
+                                    next[i] = e.target.value;
+                                    setEditedCaptions(next);
+                                  }}
+                                  className="w-full text-xs font-semibold px-2.5 py-1.5 rounded-md border border-border bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                        <Button
+                          size="sm"
+                          data-testid="button-compose-screenshots"
+                          className="gap-1.5 w-full text-xs bg-blue-600 hover:bg-blue-700 text-white border-0"
+                          onClick={() => composePreviewMutation.mutate()}
+                          disabled={composePreviewMutation.isPending}
+                        >
+                          {composePreviewMutation.isPending ? (
+                            <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Composing screenshots…</>
+                          ) : (
+                            <><ImageIcon className="h-3.5 w-3.5" /> Compose Screenshots</>
+                          )}
+                        </Button>
+                      </>
+                    )}
+
+                    {/* Stage 3 — Visual gallery + Upload */}
+                    {stage === 3 && composedPreviews && (
+                      <>
                         <div className="flex items-center justify-between">
-                          <p className="text-xs font-medium text-foreground">Screenshot headings</p>
+                          <p className="text-xs font-medium text-foreground">Composed screenshots</p>
                           <button
-                            data-testid="button-reset-captions"
+                            data-testid="button-reedit-captions"
                             className="text-[10px] text-muted-foreground hover:text-foreground underline"
-                            onClick={() => { setCaptionPreview(null); setEditedCaptions([]); }}
+                            onClick={() => { setComposedPreviews(null); setPreviewId(null); }}
                           >
-                            Reset
+                            Re-edit headings
                           </button>
                         </div>
-                        <p className="text-[10px] text-muted-foreground leading-relaxed">
-                          Edit the heading for each screenshot below, then generate and upload.
+                        <p className="text-[10px] text-muted-foreground">
+                          Click any image to preview full-size. {composedPreviews.length} screenshots ready.
                         </p>
-                        <div className="space-y-2 max-h-64 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border">
-                          {editedCaptions.map((caption, i) => (
-                            <div key={i} className="space-y-0.5" data-testid={`caption-row-${i}`}>
-                              <label className="text-[10px] text-muted-foreground truncate block">
-                                {i + 1}. {captionPreview.screenTitles[i] ?? `Screen ${i + 1}`}
-                              </label>
-                              <input
-                                data-testid={`input-caption-${i}`}
-                                type="text"
-                                value={caption}
-                                maxLength={35}
-                                onChange={(e) => {
-                                  const next = [...editedCaptions];
-                                  next[i] = e.target.value;
-                                  setEditedCaptions(next);
-                                }}
-                                className="w-full text-xs font-semibold px-2.5 py-1.5 rounded-md border border-border bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-blue-500"
+
+                        {/* 2-column thumbnail grid */}
+                        <div className="grid grid-cols-2 gap-2">
+                          {composedPreviews.map((preview) => (
+                            <div
+                              key={preview.index}
+                              data-testid={`screenshot-thumb-${preview.index}`}
+                              className="relative group cursor-pointer rounded-lg overflow-hidden border border-border/60 bg-muted aspect-[9/19.5]"
+                              onClick={() => setLightboxIndex(preview.index)}
+                            >
+                              <img
+                                src={preview.dataUrl}
+                                alt={`Screenshot ${preview.index + 1}`}
+                                className="w-full h-full object-cover"
+                                loading="lazy"
                               />
+                              <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
+                                <div className="opacity-0 group-hover:opacity-100 transition-opacity bg-white/90 rounded-full p-1.5">
+                                  <Download className="h-3 w-3 text-black" />
+                                </div>
+                              </div>
+                              <div className="absolute bottom-1 left-1 text-[9px] text-white/80 bg-black/40 px-1 rounded">
+                                {preview.index + 1}
+                              </div>
                             </div>
                           ))}
                         </div>
-                      </div>
-                      {!ascBundleIdInput && (
-                        <p className="text-[10px] text-amber-600 dark:text-amber-400 leading-relaxed">
-                          Set your Bundle ID in the ASO card below before uploading.
-                        </p>
-                      )}
-                      <Button
-                        size="sm"
-                        data-testid="button-generate-screenshots"
-                        className="gap-1.5 w-full text-xs bg-blue-600 hover:bg-blue-700 text-white border-0"
-                        onClick={() => generateScreenshotsMutation.mutate()}
-                        disabled={generateScreenshotsMutation.isPending}
-                      >
-                        {generateScreenshotsMutation.isPending ? (
-                          <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Composing &amp; uploading…</>
-                        ) : (
-                          <><Upload className="h-3.5 w-3.5" /> Generate &amp; Upload to App Store Connect →</>
+
+                        {!ascBundleIdInput && (
+                          <p className="text-[10px] text-amber-600 dark:text-amber-400 leading-relaxed">
+                            Set your Bundle ID in the ASO card below before uploading.
+                          </p>
                         )}
-                      </Button>
-                    </>
-                  )}
-                </CardContent>
-              </Card>
+                        <Button
+                          size="sm"
+                          data-testid="button-upload-previewed"
+                          className="gap-1.5 w-full text-xs bg-emerald-600 hover:bg-emerald-700 text-white border-0"
+                          onClick={() => uploadPreviewedMutation.mutate()}
+                          disabled={uploadPreviewedMutation.isPending}
+                        >
+                          {uploadPreviewedMutation.isPending ? (
+                            <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Uploading to App Store Connect…</>
+                          ) : (
+                            <><Upload className="h-3.5 w-3.5" /> Upload to App Store Connect →</>
+                          )}
+                        </Button>
+                      </>
+                    )}
+
+                  </CardContent>
+                </Card>
+              </>
             );
           })()}
 
