@@ -200,7 +200,6 @@ function hexAlpha(hex: string, a: number): string {
 }
 
 // ─── Template definitions ──────────────────────────────────────────────────
-// 7 premium templates with oversized display typography (≥110px, w800-900, tight kerning)
 
 interface PhoneRegion {
   x: number;
@@ -213,6 +212,22 @@ interface PhoneRegion {
 interface Template {
   svg: string;
   phone: PhoneRegion;
+  // Optional second phone for dual-phone layouts (different screenshot)
+  secondPhone?: PhoneRegion;
+  // Tilt direction per phone (undefined = no tilt)
+  phoneTilt?: "left" | "right";
+  secondPhoneTilt?: "left" | "right";
+}
+
+// ─── Pre-tilt dimension helper ─────────────────────────────────────────────
+// Computes pre-transform phone dimensions so that after matrixTilt (sx=0.87, sy=0.97)
+// the visible phone looks like a real iPhone (AR = 9:19.5 = 0.462 width:height).
+function preTiltDims(visibleW: number): { pw: number; ph: number } {
+  const sx = 0.87, sy = 0.97;
+  return {
+    pw: Math.round(visibleW / sx),
+    ph: Math.round(visibleW / (0.462 * sy)),
+  };
 }
 
 // TEMPLATE 0 — CINEMATIC
@@ -525,17 +540,18 @@ function tplNeon(p: Palette, headline: string, subline: string, _category: strin
 }
 
 // TEMPLATE 7 — TILT RIGHT
-// Single phone with subtle 3D perspective tilt, left-aligned bold headline, rich gradient bg
+// Single phone with subtle 3D perspective tilt, right-aligned bold headline, rich gradient bg
+// Phone uses pre-tilt compensated dimensions so it looks like a real iPhone after the transform
 function tplTiltRight(p: Palette, headline: string, subline: string, category: string): Template {
   const W = CANVAS_W, H = CANVAS_H;
-  const phoneW = 720;
-  const phoneH = Math.round(phoneW / 0.462);
-  const phoneX = Math.round(W * 0.10);
-  const phoneY = Math.round((H - phoneH) / 2) + 60;
+  // Pre-tilt dims: after matrixTilt(sx=0.87,sy=0.97), visible AR = 0.462 (iPhone)
+  const { pw: phoneW, ph: phoneH } = preTiltDims(660);
+  const phoneX = Math.round(W * 0.06);
+  const phoneY = Math.round((H - phoneH) / 2) + 40;
 
   const titleLines = wrapText(headline, 14);
   const titleSize = titleLines.length > 2 ? 100 : 118;
-  const titleX = Math.round(W * 0.56);
+  const titleX = Math.round(W * 0.60);
   const titleY = Math.round(H * 0.24);
 
   const titleSvg = titleLines.map((l, i) =>
@@ -567,29 +583,28 @@ function tplTiltRight(p: Palette, headline: string, subline: string, category: s
   <circle cx="${Math.round(W * 0.22)}" cy="${H - 180}" r="180" fill="${hexAlpha(p.primary, 0.12)}"/>
 </svg>`;
 
-  return { svg, phone: { x: phoneX, y: phoneY, w: phoneW, h: phoneH, bgHex: p.dark } };
+  return { svg, phone: { x: phoneX, y: phoneY, w: phoneW, h: phoneH, bgHex: p.dark }, phoneTilt: "right" };
 }
 
 // TEMPLATE 8 — DUO PHONE
-// Two phones: large one front-left, smaller one behind-right. Classic AppScreens-style dual layout.
+// Two phones: large one front-left (current screenshot), smaller behind-right (next screenshot).
+// Pre-tilt compensated dims so both look like real iPhones after the perspective transform.
 function tplDuoPhone(p: Palette, headline: string, subline: string, _category: string): Template {
   const W = CANVAS_W, H = CANVAS_H;
 
-  // Front phone — left-centre, larger
-  const frontW = 640;
-  const frontH = Math.round(frontW / 0.462);
-  const frontX = Math.round(W * 0.04);
-  const frontY = Math.round((H - frontH) / 2) + 60;
+  // Front phone — left-centre, larger; pre-tilt dims so visible = proper iPhone AR
+  const { pw: frontW, ph: frontH } = preTiltDims(580);
+  const frontX = Math.round(W * 0.03);
+  const frontY = Math.round((H - frontH) / 2) + 50;
 
-  // Back phone — right, smaller and slightly behind
-  const backW = Math.round(frontW * 0.75);
-  const backH = Math.round(backW / 0.462);
-  const backX = Math.round(W * 0.48);
-  const backY = frontY + Math.round(frontH * 0.08);
+  // Back phone — right, smaller; also pre-tilt compensated
+  const { pw: backW, ph: backH } = preTiltDims(460);
+  const backX = Math.round(W * 0.47);
+  const backY = frontY + Math.round(frontH * 0.07);
 
   const titleLines = wrapText(headline, 20);
   const titleSize = titleLines.length > 2 ? 88 : 106;
-  const titleY = Math.round(H * 0.09);
+  const titleY = Math.round(H * 0.08);
 
   const titleSvg = titleLines.map((l, i) =>
     `<text x="${W / 2}" y="${titleY + i * titleSize * 1.08}" font-size="${titleSize}" font-weight="900" fill="white" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="-3">${esc(l)}</text>`
@@ -618,11 +633,353 @@ function tplDuoPhone(p: Palette, headline: string, subline: string, _category: s
   <circle cx="${dotY + 34}" cy="${dotY}" r="7" fill="${hexAlpha("#ffffff", 0.5)}"/>
 </svg>`;
 
-  // Return front phone coords as the primary — back phone is rendered separately in composeScreenshots
-  return { svg, phone: { x: frontX, y: frontY, w: frontW, h: frontH, bgHex: p.primary } };
+  return {
+    svg,
+    phone: { x: frontX, y: frontY, w: frontW, h: frontH, bgHex: p.primary },
+    phoneTilt: "left",
+    secondPhone: { x: backX, y: backY, w: backW, h: backH, bgHex: p.primary },
+    secondPhoneTilt: "right",
+  };
 }
 
-const TEMPLATES = [tplCinematic, tplSplitBold, tplDarkGlow, tplFloatCard, tplBoldBand, tplFullColor, tplNeon, tplTiltRight, tplDuoPhone];
+// TEMPLATE 9 — TILT LEFT (mirror of TiltRight: phone on right, text on left)
+function tplTiltLeft(p: Palette, headline: string, subline: string, category: string): Template {
+  const W = CANVAS_W, H = CANVAS_H;
+  const { pw: phoneW, ph: phoneH } = preTiltDims(660);
+  const phoneX = Math.round(W * 0.37);
+  const phoneY = Math.round((H - phoneH) / 2) + 40;
+
+  const titleLines = wrapText(headline, 14);
+  const titleSize = titleLines.length > 2 ? 100 : 118;
+  const titleX = Math.round(W * 0.03);
+  const titleY = Math.round(H * 0.24);
+  const titleSvg = titleLines.map((l, i) =>
+    `<text x="${titleX}" y="${titleY + i * titleSize * 1.08}" font-size="${titleSize}" font-weight="900" fill="white" text-anchor="start" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="-3">${esc(l)}</text>`
+  ).join("\n");
+  const catY = Math.round(H * 0.14);
+  const subY = titleY + titleLines.length * titleSize * 1.08 + 44;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+  <defs>
+    <linearGradient id="g9" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${p.dark}"/>
+      <stop offset="55%" stop-color="${darkenHex(p.primary, 0.3)}"/>
+      <stop offset="100%" stop-color="${p.secondary}"/>
+    </linearGradient>
+    <radialGradient id="glow9" cx="25%" cy="50%" r="55%">
+      <stop offset="0%" stop-color="${hexAlpha(p.primary, 0.35)}"/>
+      <stop offset="100%" stop-color="transparent"/>
+    </radialGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#g9)"/>
+  <rect width="${W}" height="${H}" fill="url(#glow9)"/>
+  <rect x="${titleX}" y="${catY - 22}" width="200" height="38" rx="19" fill="${hexAlpha("#ffffff", 0.15)}"/>
+  <text x="${titleX + 8}" y="${catY}" font-size="20" font-weight="700" fill="white" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="4">${esc(category.toUpperCase())}</text>
+  ${titleSvg}
+  <rect x="${titleX}" y="${subY - titleSize * 0.95}" width="${Math.round(W * 0.38)}" height="4" rx="2" fill="${hexAlpha(p.accent, 0.6)}"/>
+  ${subline ? `<text x="${titleX}" y="${subY}" font-size="34" font-weight="400" fill="${hexAlpha("#ffffff", 0.7)}" font-family="'Helvetica Neue',Arial,sans-serif">${esc(subline)}</text>` : ""}
+  <circle cx="${Math.round(W * 0.78)}" cy="${H - 180}" r="180" fill="${hexAlpha(p.primary, 0.12)}"/>
+</svg>`;
+  return { svg, phone: { x: phoneX, y: phoneY, w: phoneW, h: phoneH, bgHex: p.dark }, phoneTilt: "left" };
+}
+
+// TEMPLATE 10 — TOP PHONE + BOTTOM TEXT
+// Phone sits in the top 60% of the canvas; oversized bold text fills the bottom third.
+function tplTopPhoneBottom(p: Palette, headline: string, subline: string, _category: string): Template {
+  const W = CANVAS_W, H = CANVAS_H;
+  const phoneW = 820;
+  const phoneH = Math.round(phoneW / 0.462);
+  const phoneX = Math.round((W - phoneW) / 2);
+  const phoneY = 48;
+
+  const textZoneY = phoneY + phoneH + 32;
+  const textZoneH = H - textZoneY;
+  const titleLines = wrapText(headline, 18);
+  const titleSize = Math.min(120, Math.floor(textZoneH / (titleLines.length * 1.15)));
+  const titleY = textZoneY + Math.round(textZoneH * 0.28);
+  const titleSvg = titleLines.map((l, i) =>
+    `<text x="${W / 2}" y="${titleY + i * titleSize * 1.1}" font-size="${titleSize}" font-weight="900" fill="white" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="-3">${esc(l)}</text>`
+  ).join("\n");
+  const subY = titleY + titleLines.length * titleSize * 1.1 + 36;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+  <defs>
+    <linearGradient id="gTB" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="${darkenHex(p.primary, 0.15)}"/>
+      <stop offset="100%" stop-color="${p.secondary}"/>
+    </linearGradient>
+    <radialGradient id="glTB" cx="50%" cy="25%" r="45%">
+      <stop offset="0%" stop-color="${hexAlpha(p.accent, 0.2)}"/>
+      <stop offset="100%" stop-color="transparent"/>
+    </radialGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#gTB)"/>
+  <rect width="${W}" height="${H}" fill="url(#glTB)"/>
+  <line x1="${Math.round(W * 0.08)}" y1="${textZoneY + 12}" x2="${Math.round(W * 0.92)}" y2="${textZoneY + 12}" stroke="${hexAlpha('#ffffff', 0.18)}" stroke-width="1.5"/>
+  ${titleSvg}
+  ${subline ? `<text x="${W / 2}" y="${subY}" font-size="34" font-weight="400" fill="${hexAlpha('#ffffff', 0.65)}" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif">${esc(subline)}</text>` : ""}
+</svg>`;
+  return { svg, phone: { x: phoneX, y: phoneY, w: phoneW, h: phoneH, bgHex: p.primary } };
+}
+
+// TEMPLATE 11 — SIDE TEXT LEFT
+// Phone right-aligned, large centered text block on left half. Light/dark halves.
+function tplSideTextLeft(p: Palette, headline: string, _subline: string, _category: string): Template {
+  const W = CANVAS_W, H = CANVAS_H;
+  const splitX = Math.round(W * 0.52);
+  const phoneW = 510;
+  const phoneH = Math.round(phoneW / 0.462);
+  const phoneX = splitX + Math.round(((W - splitX) - phoneW) / 2);
+  const phoneY = Math.round((H - phoneH) / 2);
+
+  const titleLines = wrapText(headline, 13);
+  const titleSize = titleLines.length > 2 ? 96 : 116;
+  const titleY = Math.round(H * 0.30);
+  const titleSvg = titleLines.map((l, i) =>
+    `<text x="${splitX / 2}" y="${titleY + i * titleSize * 1.08}" font-size="${titleSize}" font-weight="900" fill="${p.primary}" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="-3">${esc(l)}</text>`
+  ).join("\n");
+  const features = ["Simple & powerful", "Built for you", "Always in sync"];
+  const featY = titleY + titleLines.length * titleSize * 1.08 + 56;
+  const featSvg = features.map((f, i) => `
+  <rect x="${Math.round(splitX * 0.12)}" y="${featY + i * 72 - 20}" width="${Math.round(splitX * 0.76)}" height="56" rx="14" fill="${hexAlpha(p.primary, 0.07)}"/>
+  <text x="${splitX / 2}" y="${featY + i * 72 + 12}" font-size="28" font-weight="600" fill="${p.primary}" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif">${esc(f)}</text>`).join("\n");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+  <defs>
+    <linearGradient id="gSL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${p.light}"/>
+      <stop offset="100%" stop-color="white"/>
+    </linearGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="${p.dark}"/>
+  <rect width="${splitX}" height="${H}" fill="url(#gSL)"/>
+  <circle cx="${splitX / 2}" cy="${H * 0.78}" r="160" fill="${hexAlpha(p.primary, 0.06)}"/>
+  ${titleSvg}
+  ${featSvg}
+</svg>`;
+  return { svg, phone: { x: phoneX, y: phoneY, w: phoneW, h: phoneH, bgHex: p.dark } };
+}
+
+// TEMPLATE 12 — BUBBLE BG
+// Dark bg with large translucent circles; phone centered, headline above.
+function tplBubbleBg(p: Palette, headline: string, subline: string, _category: string): Template {
+  const W = CANVAS_W, H = CANVAS_H;
+  const phoneW = 780;
+  const phoneH = Math.round(phoneW / 0.462);
+  const phoneX = Math.round((W - phoneW) / 2);
+  const phoneY = Math.round(H * 0.33);
+
+  const titleLines = wrapText(headline.toUpperCase(), 13);
+  const titleSize = titleLines.length > 2 ? 96 : 116;
+  const titleY = 200;
+  const titleSvg = titleLines.map((l, i) =>
+    `<text x="${W / 2}" y="${titleY + i * titleSize * 1.08}" font-size="${titleSize}" font-weight="900" fill="white" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="-3">${esc(l)}</text>`
+  ).join("\n");
+  const subY = titleY + titleLines.length * titleSize * 1.08 + 40;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+  <defs>
+    <radialGradient id="gBb1" cx="20%" cy="30%" r="60%">
+      <stop offset="0%" stop-color="${hexAlpha(p.primary, 0.55)}"/>
+      <stop offset="100%" stop-color="transparent"/>
+    </radialGradient>
+    <radialGradient id="gBb2" cx="80%" cy="70%" r="60%">
+      <stop offset="0%" stop-color="${hexAlpha(p.secondary, 0.40)}"/>
+      <stop offset="100%" stop-color="transparent"/>
+    </radialGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="${p.dark}"/>
+  <rect width="${W}" height="${H}" fill="url(#gBb1)"/>
+  <rect width="${W}" height="${H}" fill="url(#gBb2)"/>
+  <circle cx="${Math.round(W * 0.88)}" cy="${Math.round(H * 0.10)}" r="220" fill="${hexAlpha(p.accent, 0.07)}"/>
+  <circle cx="${Math.round(W * 0.10)}" cy="${Math.round(H * 0.70)}" r="190" fill="${hexAlpha(p.primary, 0.09)}"/>
+  <circle cx="${Math.round(W * 0.75)}" cy="${Math.round(H * 0.85)}" r="140" fill="${hexAlpha(p.secondary, 0.08)}"/>
+  ${titleSvg}
+  ${subline ? `<text x="${W / 2}" y="${subY}" font-size="34" font-weight="400" fill="${hexAlpha(p.accent, 0.85)}" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif">${esc(subline)}</text>` : ""}
+</svg>`;
+  return { svg, phone: { x: phoneX, y: phoneY, w: phoneW, h: phoneH, bgHex: p.dark } };
+}
+
+// TEMPLATE 13 — DIAGONAL SPLIT
+// Canvas split diagonally: primary top-left, secondary bottom-right. Phone centered, text top.
+function tplDiagSplit(p: Palette, headline: string, subline: string, _category: string): Template {
+  const W = CANVAS_W, H = CANVAS_H;
+  const phoneW = 780;
+  const phoneH = Math.round(phoneW / 0.462);
+  const phoneX = Math.round((W - phoneW) / 2);
+  const phoneY = Math.round(H * 0.30);
+  const titleLines = wrapText(headline, 16);
+  const titleSize = titleLines.length > 2 ? 94 : 112;
+  const titleY = 170;
+  const titleSvg = titleLines.map((l, i) =>
+    `<text x="${W / 2}" y="${titleY + i * titleSize * 1.08}" font-size="${titleSize}" font-weight="900" fill="white" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="-3">${esc(l)}</text>`
+  ).join("\n");
+  const subY = titleY + titleLines.length * titleSize * 1.08 + 40;
+  const diagPoly = `0,0 ${W},0 ${W},${Math.round(H * 0.55)} 0,${Math.round(H * 0.72)}`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+  <defs>
+    <linearGradient id="gDS1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="${p.primary}"/>
+      <stop offset="100%" stop-color="${darkenHex(p.primary, 0.2)}"/>
+    </linearGradient>
+    <linearGradient id="gDS2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="${darkenHex(p.secondary, 0.3)}"/>
+      <stop offset="100%" stop-color="${p.secondary}"/>
+    </linearGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#gDS2)"/>
+  <polygon points="${diagPoly}" fill="url(#gDS1)"/>
+  ${titleSvg}
+  ${subline ? `<text x="${W / 2}" y="${subY}" font-size="34" font-weight="400" fill="${hexAlpha('#ffffff', 0.72)}" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif">${esc(subline)}</text>` : ""}
+  <ellipse cx="${W / 2}" cy="${phoneY + phoneH * 0.5}" rx="${Math.round(phoneW * 0.55)}" ry="42" fill="${hexAlpha('#000000', 0.18)}"/>
+</svg>`;
+  return { svg, phone: { x: phoneX, y: phoneY, w: phoneW, h: phoneH, bgHex: p.primary } };
+}
+
+// TEMPLATE 14 — PILL BADGES
+// Dark gradient bg, phone center, 4 feature pill badges floating around it.
+function tplPillBadges(p: Palette, headline: string, _subline: string, _category: string): Template {
+  const W = CANVAS_W, H = CANVAS_H;
+  const phoneW = 760;
+  const phoneH = Math.round(phoneW / 0.462);
+  const phoneX = Math.round((W - phoneW) / 2);
+  const phoneY = Math.round((H - phoneH) / 2) + 20;
+
+  const titleLines = wrapText(headline, 18);
+  const titleSize = titleLines.length > 2 ? 86 : 104;
+  const titleY = 152;
+  const titleSvg = titleLines.map((l, i) =>
+    `<text x="${W / 2}" y="${titleY + i * titleSize * 1.08}" font-size="${titleSize}" font-weight="900" fill="white" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="-3">${esc(l)}</text>`
+  ).join("\n");
+
+  const pillData = [
+    { x: 30, y: Math.round(H * 0.32), label: "✦ Smart", color: hexAlpha(p.primary, 0.85) },
+    { x: 30, y: Math.round(H * 0.52), label: "✦ Fast", color: hexAlpha(p.secondary, 0.85) },
+    { x: W - 220, y: Math.round(H * 0.32), label: "✦ Secure", color: hexAlpha(p.accent, 0.18) },
+    { x: W - 220, y: Math.round(H * 0.52), label: "✦ Simple", color: hexAlpha(p.primary, 0.7) },
+  ];
+  const pillSvg = pillData.map(pill => `
+  <rect x="${pill.x}" y="${pill.y}" width="180" height="52" rx="26" fill="${pill.color}"/>
+  <text x="${pill.x + 90}" y="${pill.y + 34}" font-size="26" font-weight="700" fill="white" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif">${esc(pill.label)}</text>`).join("\n");
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+  <defs>
+    <radialGradient id="gPB" cx="50%" cy="50%" r="65%">
+      <stop offset="0%" stop-color="${hexAlpha(p.primary, 0.38)}"/>
+      <stop offset="60%" stop-color="${hexAlpha(p.secondary, 0.14)}"/>
+      <stop offset="100%" stop-color="transparent"/>
+    </radialGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="${p.dark}"/>
+  <rect width="${W}" height="${H}" fill="url(#gPB)"/>
+  ${titleSvg}
+  ${pillSvg}
+</svg>`;
+  return { svg, phone: { x: phoneX, y: phoneY, w: phoneW, h: phoneH, bgHex: p.dark } };
+}
+
+// TEMPLATE 15 — GLASS CARD
+// Gradient bg, frosted glass card sits in lower half, phone floats out of top of card.
+function tplGlassCard(p: Palette, headline: string, subline: string, _category: string): Template {
+  const W = CANVAS_W, H = CANVAS_H;
+  const phoneW = 740;
+  const phoneH = Math.round(phoneW / 0.462);
+  const cardY = Math.round(H * 0.48);
+  const cardH = H - cardY;
+  const phoneX = Math.round((W - phoneW) / 2);
+  const phoneY = cardY - Math.round(phoneH * 0.58);
+
+  const titleLines = wrapText(headline, 17);
+  const titleSize = titleLines.length > 2 ? 92 : 110;
+  const titleY = Math.round(H * 0.14);
+  const titleSvg = titleLines.map((l, i) =>
+    `<text x="${W / 2}" y="${titleY + i * titleSize * 1.08}" font-size="${titleSize}" font-weight="900" fill="white" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="-3">${esc(l)}</text>`
+  ).join("\n");
+  const subCardY = cardY + Math.round(cardH * 0.62);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+  <defs>
+    <linearGradient id="gGC" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="${p.primary}"/>
+      <stop offset="50%" stop-color="${darkenHex(p.secondary, 0.15)}"/>
+      <stop offset="100%" stop-color="${p.dark}"/>
+    </linearGradient>
+    <filter id="blurGC" x="-5%" y="-5%" width="110%" height="110%">
+      <feGaussianBlur stdDeviation="28"/>
+    </filter>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#gGC)"/>
+  <circle cx="${Math.round(W * 0.25)}" cy="${Math.round(H * 0.20)}" r="260" fill="${hexAlpha(p.accent, 0.14)}"/>
+  <circle cx="${Math.round(W * 0.80)}" cy="${Math.round(H * 0.35)}" r="200" fill="${hexAlpha(p.secondary, 0.15)}"/>
+  <!-- glass blur background -->
+  <rect x="0" y="${cardY}" width="${W}" height="${cardH}" rx="40" fill="${hexAlpha('#ffffff', 0.09)}" filter="url(#blurGC)"/>
+  <!-- glass card -->
+  <rect x="0" y="${cardY}" width="${W}" height="${cardH}" rx="40" fill="${hexAlpha('#ffffff', 0.12)}" stroke="${hexAlpha('#ffffff', 0.22)}" stroke-width="1.5"/>
+  ${titleSvg}
+  ${subline ? `<text x="${W / 2}" y="${subCardY}" font-size="36" font-weight="500" fill="${hexAlpha('#ffffff', 0.80)}" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif">${esc(subline)}</text>` : ""}
+</svg>`;
+  return { svg, phone: { x: phoneX, y: phoneY, w: phoneW, h: phoneH, bgHex: p.primary } };
+}
+
+// TEMPLATE 16 — DUO SIDE BY SIDE
+// Two phones side by side (no tilt), equal size, different screenshots. Text at top.
+function tplDuoSideBySide(p: Palette, headline: string, subline: string, _category: string): Template {
+  const W = CANVAS_W, H = CANVAS_H;
+  const gap = 42;
+  const sideMargin = 30;
+  const phoneW = Math.round((W - sideMargin * 2 - gap) / 2);  // ~570px
+  const phoneH = Math.round(phoneW / 0.462);                   // ~1234px
+  const phoneY = Math.round(H * 0.26);
+  const phone1X = sideMargin;
+  const phone2X = sideMargin + phoneW + gap;
+
+  const titleLines = wrapText(headline, 22);
+  const titleSize = titleLines.length > 2 ? 84 : 100;
+  const titleY = Math.round(H * 0.11);
+  const titleSvg = titleLines.map((l, i) =>
+    `<text x="${W / 2}" y="${titleY + i * titleSize * 1.08}" font-size="${titleSize}" font-weight="900" fill="white" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif" letter-spacing="-3">${esc(l)}</text>`
+  ).join("\n");
+  const subY = titleY + titleLines.length * titleSize * 1.08 + 36;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+  <defs>
+    <linearGradient id="gSBS" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0%" stop-color="${p.primary}"/>
+      <stop offset="50%" stop-color="${darkenHex(p.secondary, 0.1)}"/>
+      <stop offset="100%" stop-color="${p.dark}"/>
+    </linearGradient>
+    <radialGradient id="glSBS" cx="50%" cy="55%" r="48%">
+      <stop offset="0%" stop-color="${hexAlpha(p.accent, 0.15)}"/>
+      <stop offset="100%" stop-color="transparent"/>
+    </radialGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#gSBS)"/>
+  <rect width="${W}" height="${H}" fill="url(#glSBS)"/>
+  ${titleSvg}
+  ${subline ? `<text x="${W / 2}" y="${subY}" font-size="34" font-weight="400" fill="${hexAlpha('#ffffff', 0.72)}" text-anchor="middle" font-family="'Helvetica Neue',Arial,sans-serif">${esc(subline)}</text>` : ""}
+  <!-- Separator between phones -->
+  <rect x="${phone1X + phoneW + Math.round(gap / 2) - 1}" y="${phoneY + Math.round(phoneH * 0.15)}" width="2" height="${Math.round(phoneH * 0.7)}" rx="1" fill="${hexAlpha('#ffffff', 0.12)}"/>
+</svg>`;
+  return {
+    svg,
+    phone: { x: phone1X, y: phoneY, w: phoneW, h: phoneH, bgHex: p.primary },
+    secondPhone: { x: phone2X, y: phoneY, w: phoneW, h: phoneH, bgHex: p.primary },
+  };
+}
+
+const TEMPLATES = [
+  tplCinematic,      // 0  gradient, giant word hero, phone bottom
+  tplSideTextLeft,   // 1  white left text + features, dark right
+  tplDarkGlow,       // 2  near-black, radial glow, phone center
+  tplFloatCard,      // 3  white bg, elevated card, pill badges
+  tplBoldBand,       // 4  gradient band top, white bottom, phone crossing
+  tplDiagSplit,      // 5  diagonal two-color split, phone centered
+  tplNeon,           // 6  dark, neon accent headline, glow
+  tplTiltRight,      // 7  phone tilted right, text right (iPhone AR preserved)
+  tplDuoPhone,       // 8  two tilted phones, front+back (different screenshots)
+  tplTopPhoneBottom, // 9  phone fills top, bold text at bottom
+  tplSplitBold,      // 10 left gradient + bullets, right dark
+  tplBubbleBg,       // 11 dark bg with big circle blobs
+  tplTiltLeft,       // 12 phone tilted left, text left (iPhone AR preserved)
+  tplFullColor,      // 13 solid gradient, caption below phone
+  tplPillBadges,     // 14 dark, floating feature pill badges
+  tplGlassCard,      // 15 frosted glass card, phone floats above
+  tplDuoSideBySide,  // 16 two phones side by side (different screenshots)
+];
 
 // ─── Image fetch ─────────────────────────────────────────────────────────
 
@@ -991,17 +1348,21 @@ export async function composeScreenshots(
 ): Promise<ComposedScreenshot[]> {
   const palette = getPaletteForScreens(screenshots, category);
   const results: ComposedScreenshot[] = [];
+  const n = Math.min(screenshots.length, 10);
 
-  for (let i = 0; i < Math.min(screenshots.length, 10); i++) {
+  for (let i = 0; i < n; i++) {
     const { url, title } = screenshots[i];
+    // Next screenshot URL for dual-phone layouts (wraps around)
+    const nextUrl = screenshots[(i + 1) % screenshots.length].url;
+
     try {
       const captionText = captions?.[i];
       const headline = i === 0 ? appTitle : (captionText ?? title);
       const subline = i === 0 ? appSubtitle : "";
 
       const tplIdx = i % TEMPLATES.length;
-      const tplFn = TEMPLATES[tplIdx];
-      const { svg, phone } = tplFn(palette, headline, subline, category);
+      const tpl = TEMPLATES[tplIdx](palette, headline, subline, category);
+      const { svg, phone, secondPhone, phoneTilt, secondPhoneTilt } = tpl;
 
       const svgBuf = await sharp(Buffer.from(svg)).png().toBuffer();
 
@@ -1012,37 +1373,38 @@ export async function composeScreenshots(
 
       const layers: sharp.OverlayOptions[] = [{ input: svgBuf, left: 0, top: 0 }];
 
-      if (tplFn === tplDuoPhone) {
-        // DuoPhone: back phone tilted right (receding), front phone tilted left (toward viewer)
-        const backW = Math.round(phone.w * (0.75 / 0.85));
-        const backH = Math.round(backW / 0.462);
-        const backX = Math.round(CANVAS_W * 0.48);
-        const backY = phone.y + Math.round(phone.h * 0.08);
-        const backPhone: PhoneRegion = { x: backX, y: backY, w: backW, h: backH, bgHex: phone.bgHex };
+      if (secondPhone) {
+        // ── Dual-phone layout ──────────────────────────────────────────────
+        // Render second phone FIRST (it goes behind the primary phone)
+        const secondTilt = secondPhoneTilt
+          ? matrixTilt(secondPhone.x, secondPhone.y, secondPhone.w, secondPhone.h, secondPhoneTilt)
+          : undefined;
+        await compositePhone(nextUrl, secondPhone, layers, secondPhoneTilt);
+        const secondFrameSvg = buildPhoneFrameSvg(
+          secondPhone.x, secondPhone.y, secondPhone.w, secondPhone.h, CANVAS_W, CANVAS_H, secondTilt
+        );
+        const secondFrameBuf = await sharp(Buffer.from(secondFrameSvg)).png().toBuffer();
+        layers.push({ input: secondFrameBuf, left: 0, top: 0 });
 
-        const backTilt = matrixTilt(backX, backY, backW, backH, "right");
-        await compositePhone(url, backPhone, layers, "right");
-        const backFrameSvg = buildPhoneFrameSvg(backX, backY, backW, backH, CANVAS_W, CANVAS_H, backTilt);
-        const backFrameBuf = await sharp(Buffer.from(backFrameSvg)).png().toBuffer();
-        layers.push({ input: backFrameBuf, left: 0, top: 0 });
-
-        // Front phone — slight left tilt toward the viewer
-        const frontTilt = matrixTilt(phone.x, phone.y, phone.w, phone.h, "left");
-        await compositePhone(url, phone, layers, "left");
-        const frontFrameSvg = buildPhoneFrameSvg(phone.x, phone.y, phone.w, phone.h, CANVAS_W, CANVAS_H, frontTilt);
-        const frontFrameBuf = await sharp(Buffer.from(frontFrameSvg)).png().toBuffer();
-        layers.push({ input: frontFrameBuf, left: 0, top: 0 });
-      } else if (tplFn === tplTiltRight) {
-        // TiltRight: same matrix transform applied to both the image and the frame
-        const tiltTransform = matrixTilt(phone.x, phone.y, phone.w, phone.h, "right");
-        await compositePhone(url, phone, layers, "right");
-        const frameSvg = buildPhoneFrameSvg(phone.x, phone.y, phone.w, phone.h, CANVAS_W, CANVAS_H, tiltTransform);
-        const frameBuf = await sharp(Buffer.from(frameSvg)).png().toBuffer();
-        layers.push({ input: frameBuf, left: 0, top: 0 });
+        // Render primary phone on top
+        const primaryTilt = phoneTilt
+          ? matrixTilt(phone.x, phone.y, phone.w, phone.h, phoneTilt)
+          : undefined;
+        await compositePhone(url, phone, layers, phoneTilt);
+        const primaryFrameSvg = buildPhoneFrameSvg(
+          phone.x, phone.y, phone.w, phone.h, CANVAS_W, CANVAS_H, primaryTilt
+        );
+        const primaryFrameBuf = await sharp(Buffer.from(primaryFrameSvg)).png().toBuffer();
+        layers.push({ input: primaryFrameBuf, left: 0, top: 0 });
       } else {
-        // Standard single phone (no tilt)
-        await compositePhone(url, phone, layers);
-        const frameSvg = buildPhoneFrameSvg(phone.x, phone.y, phone.w, phone.h, CANVAS_W, CANVAS_H);
+        // ── Single-phone layout ───────────────────────────────────────────
+        const tiltTransform = phoneTilt
+          ? matrixTilt(phone.x, phone.y, phone.w, phone.h, phoneTilt)
+          : undefined;
+        await compositePhone(url, phone, layers, phoneTilt);
+        const frameSvg = buildPhoneFrameSvg(
+          phone.x, phone.y, phone.w, phone.h, CANVAS_W, CANVAS_H, tiltTransform
+        );
         const frameBuf = await sharp(Buffer.from(frameSvg)).png().toBuffer();
         layers.push({ input: frameBuf, left: 0, top: 0 });
       }
