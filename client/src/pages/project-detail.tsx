@@ -22,7 +22,7 @@ import {
   ArrowLeft, Skull, Star, Users, TrendingUp,
   DollarSign, Shield, Upload, ChevronRight, Package, Trash2,
   Loader2, RefreshCw, ChevronDown, ChevronUp, Zap, ExternalLink, Copy, ImageIcon, Code, Download,
-  Lock, CheckCircle2, AlertCircle, Clock, Pencil, Palette
+  Lock, CheckCircle2, AlertCircle, Clock, Pencil, Palette, RotateCcw
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
@@ -569,6 +569,17 @@ export default function ProjectDetail() {
     },
   });
 
+  const retryPhaseMutation = useMutation({
+    mutationFn: () => apiRequest("POST", `/api/projects/${project?.id}/retry-phase`).then((r) => r.json()),
+    onSuccess: () => {
+      toast({ title: "Retrying phase", description: `Restarting pipeline from "${project?.phase.replace(/_/g, " ")}" phase…` });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", slug] });
+    },
+    onError: () => {
+      toast({ title: "Retry failed", variant: "destructive" });
+    },
+  });
+
   if (isLoading) {
     return (
       <div className="p-4 sm:p-6 space-y-4 max-w-screen-xl mx-auto">
@@ -611,7 +622,20 @@ export default function ProjectDetail() {
       {isError && (
         <div className="flex items-center gap-3 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-sm" data-testid="banner-agent-error">
           <Shield className="h-4 w-4 text-red-500 flex-shrink-0" />
-          <span className="font-medium text-red-600 dark:text-red-400">Last agent run failed — check logs below</span>
+          <span className="font-medium text-red-600 dark:text-red-400 flex-1">Last agent run failed — check logs below</span>
+          {!isUploaded && (
+            <Button
+              size="sm"
+              variant="outline"
+              data-testid="button-retry-phase-banner"
+              className="gap-1.5 border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-500/10 flex-shrink-0 text-xs"
+              onClick={() => retryPhaseMutation.mutate()}
+              disabled={retryPhaseMutation.isPending}
+            >
+              {retryPhaseMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <RotateCcw className="h-3 w-3" />}
+              Retry
+            </Button>
+          )}
         </div>
       )}
 
@@ -678,6 +702,19 @@ export default function ProjectDetail() {
           >
             {advanceMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ChevronRight className="h-3.5 w-3.5" />}
             Advance Phase
+          </Button>
+        )}
+        {!isKilled && !isUploaded && !isRunning && (project.runStatus === "idle" || project.runStatus === "error") && project.phase !== "research" && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => retryPhaseMutation.mutate()}
+            disabled={retryPhaseMutation.isPending}
+            data-testid="button-retry-phase"
+            className="gap-1.5"
+          >
+            {retryPhaseMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
+            Retry Phase
           </Button>
         )}
         {!isPortfolio && !isKilled && (

@@ -767,7 +767,8 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
         await storage.updateProject(project.id, { runStatus: "idle" });
       }
     } else if (phase === "ready_for_eas") {
-      await storage.updateProject(project.id, { runStatus: "idle" });
+      // Keep runStatus: "running" during the long AI work so the stuck-detector can catch crashes
+      await storage.updateProject(project.id, { runStatus: "running" });
       const freshProject = await storage.getProjectById(project.id);
       if (freshProject) {
         // Generate premium AI-powered app code: Gemini designs → Claude Opus 4.6 codes

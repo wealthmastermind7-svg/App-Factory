@@ -819,6 +819,31 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
+  // ── Retry phase — restart pipeline from current phase ─────
+  app.post("/api/projects/:id/retry-phase", async (req, res) => {
+    try {
+      const project = await storage.getProjectById(req.params.id);
+      if (!project) return res.status(404).json({ error: "Not found" });
+
+      if (project.phase === "uploaded") {
+        return res.status(400).json({ error: "Project is already complete — nothing to retry." });
+      }
+
+      await storage.updateProject(project.id, { runStatus: "idle" });
+      res.json({ ok: true, phase: project.phase });
+
+      const fresh = await storage.getProjectById(project.id);
+      if (fresh) {
+        runAgent(fresh, fresh.phase).catch((err) =>
+          console.error(`[Routes] retry-phase failed for "${project.name}" at ${project.phase}:`, err)
+        );
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return res.status(500).json({ error: msg });
+    }
+  });
+
   // ── Metrics ───────────────────────────────────────────────
   app.get("/api/metrics", async (req, res) => {
     try {

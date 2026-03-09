@@ -179,10 +179,11 @@ async function runHealthCheck(): Promise<void> {
     const completedToday = await storage.countProjectsCompletedToday();
     const dailyLimitReached = completedToday >= maxPerDay;
 
-    if (dailyLimitReached) {
-      console.log(`[Scheduler] Daily limit reached (${completedToday}/${maxPerDay}) — health check holding`);
-    } else if (runningCount < maxParallel) {
-      const stalled = allProjects.filter(
+    // Separate stalled projects into two buckets:
+    // - "new" = at research phase (counts toward daily limit)
+    // - "in-progress" = already past research (always allowed to resume — don't block on daily limit)
+    if (runningCount < maxParallel) {
+      const allStalled = allProjects.filter(
         (p) =>
           p.autopilot === true &&
           p.status === "active" &&
@@ -193,17 +194,24 @@ async function runHealthCheck(): Promise<void> {
           p.phase !== "submitting"
       );
 
+      const inProgressStalled = allStalled.filter((p) => p.phase !== "research");
+      const newStalled = dailyLimitReached ? [] : allStalled.filter((p) => p.phase === "research");
+
+      if (dailyLimitReached && inProgressStalled.length === 0) {
+        console.log(`[Scheduler] Daily limit reached (${completedToday}/${maxPerDay}) — health check holding`);
+      }
+
       let refired = 0;
-      for (const p of stalled) {
-        if (completedToday + refired >= maxPerDay) break;
+      for (const p of [...inProgressStalled, ...newStalled]) {
+        if (p.phase === "research" && completedToday + refired >= maxPerDay) break;
+        const currentRunning = await storage.countRunningProjects();
+        if (currentRunning >= maxParallel) break;
+
         const updatedAt = p.updatedAt ? new Date(p.updatedAt).getTime() : 0;
         const stalledFor = now - updatedAt;
         const threshold = p.runStatus === "error" ? 2 * 60 * 1000 : 5 * 60 * 1000;
 
         if (stalledFor > threshold) {
-          const currentRunning = await storage.countRunningProjects();
-          if (currentRunning >= maxParallel) break;
-
           console.log(`[Scheduler] Re-firing ${p.runStatus} auto-pilot: "${p.name}" at phase ${p.phase}`);
           await storage.updateProject(p.id, { runStatus: "idle" });
           runAgent(p, p.phase).catch((err) =>
@@ -212,6 +220,8 @@ async function runHealthCheck(): Promise<void> {
           refired++;
         }
       }
+    } else if (dailyLimitReached) {
+      console.log(`[Scheduler] Daily limit reached (${completedToday}/${maxPerDay}) — health check holding`);
     }
   } catch (err) {
     console.error("[Scheduler] Health check error:", err);
