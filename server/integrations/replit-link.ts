@@ -120,7 +120,8 @@ Category: ${cat} | Bundle ID: ${project.bundleId}
 - Express.js REST API — backend
 - PostgreSQL via Replit built-in DB (DATABASE_URL env var, use Drizzle ORM)
 - JWT authentication (email + password, bcrypt, access + refresh tokens)
-- RevenueCat SDK for subscriptions (hard paywall: 7-day free trial, then $4.99/month or $29.99/year)
+- react-native-purchases — RevenueCat SDK for entitlement checks and customer info
+- react-native-purchases-ui — RevenueCat Paywalls UI (present hosted paywall templates)
 - Push notifications via Expo Notifications
 - AsyncStorage for offline caching
 
@@ -142,8 +143,12 @@ ${prdSection}
 ## Required Features
 1. Auth: register, login, JWT refresh, logout (store tokens in SecureStore)
 2. Full CRUD for core domain entities via REST API with Drizzle + PostgreSQL
-3. Subscription paywall: gate premium features behind RevenueCat entitlement check
-4. Trial management: show paywall after 7-day trial expires
+3. RevenueCat Paywalls — use react-native-purchases-ui for the paywall UI:
+   - Initialize: Purchases.configure({ apiKey: REVENUECAT_IOS_API_KEY })
+   - When a locked feature is tapped: await RevenueCatUI.presentPaywallIfNeeded({ requiredEntitlementIdentifier: 'premium' })
+   - Check entitlement: (await Purchases.getCustomerInfo()).entitlements.active['premium']
+   - DO NOT build a custom PaywallModal — use RevenueCatUI.presentPaywallIfNeeded exclusively
+4. Trial management: 7-day free trial is configured server-side in App Store Connect; RevenueCat reads it automatically
 5. Real-time UI: optimistic updates, loading skeletons, error states
 6. Offline mode: cache last API response in AsyncStorage, show stale banner
 7. Push notifications: request permission on onboarding, send via Expo Push API

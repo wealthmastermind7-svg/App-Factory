@@ -445,11 +445,14 @@ PaywallModal design requirements:
 • "Maybe Later ×" text dismiss at very bottom in muted color, onPress={() => setShowPaywall(false)}
 • Subscribe button onPress: Alert.alert('Subscribed! 🎉', 'Welcome to Premium. Enjoy all features.', [{text:'Awesome!', onPress:()=>setShowPaywall(false)}])
 
-// Production RevenueCat integration (include as JS comment):
-// import Purchases from 'react-native-purchases';
+// Production RevenueCat Paywalls (react-native-purchases-ui — recommended for Replit build):
+// import RevenueCatUI from 'react-native-purchases-ui';
+// await RevenueCatUI.presentPaywallIfNeeded({ requiredEntitlementIdentifier: 'premium' });
+// — shows the RC-hosted paywall template configured in the RevenueCat dashboard
+//
+// Or manual purchase (react-native-purchases):
 // const offerings = await Purchases.getOfferings();
-// const offering = offerings.all['OFFERING_KEY'] ?? offerings.current;
-// await Purchases.purchasePackage(offering.monthly);
+// await Purchases.purchasePackage(offerings.current?.monthly);
 
 When locked/premium features are tapped: onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); setShowPaywall(true); }}
 Replace ALL Alert.alert('Feature', 'Available in full version') stubs with this paywall trigger.

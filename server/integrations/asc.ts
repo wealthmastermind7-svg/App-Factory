@@ -422,12 +422,25 @@ export async function setupASCMonetization(
     // ── Step 1: Find or create subscription group ──────────────────────────
     let subscriptionGroupId: string | undefined;
 
-    const groupsRes = await ascFetch(`/subscriptionGroups?filter[app]=${appId}&limit=50`);
-    if (groupsRes.ok) {
-      const groupsData = await groupsRes.json() as { data: { id: string; attributes: { referenceName: string } }[] };
-      const existing = groupsData.data?.find((g) => g.attributes.referenceName === "Premium");
-      subscriptionGroupId = existing?.id;
+    async function fetchExistingSubscriptionGroup(): Promise<string | undefined> {
+      // Primary: per-app endpoint (Apple's recommended approach)
+      const perAppRes = await ascFetch(`/apps/${appId}/subscriptionGroups?limit=50`);
+      if (perAppRes.ok) {
+        const d = await perAppRes.json() as { data: { id: string; attributes: { referenceName: string } }[] };
+        const found = d.data?.find((g) => g.attributes.referenceName === "Premium");
+        if (found) return found.id;
+      }
+      // Fallback: global filter (some accounts return results here when per-app doesn't)
+      const filterRes = await ascFetch(`/subscriptionGroups?filter[app]=${appId}&limit=50`);
+      if (filterRes.ok) {
+        const d = await filterRes.json() as { data: { id: string; attributes: { referenceName: string } }[] };
+        const found = d.data?.find((g) => g.attributes.referenceName === "Premium");
+        if (found) return found.id;
+      }
+      return undefined;
     }
+
+    subscriptionGroupId = await fetchExistingSubscriptionGroup();
 
     if (!subscriptionGroupId) {
       const createGroupRes = await ascFetch("/subscriptionGroups", {
@@ -442,14 +455,25 @@ export async function setupASCMonetization(
           },
         }),
       });
-      if (!createGroupRes.ok) {
+      if (createGroupRes.ok) {
+        const createGroupData = await createGroupRes.json() as { data: { id: string } };
+        subscriptionGroupId = createGroupData.data.id;
+        console.log(`[ASC] Created subscription group: ${subscriptionGroupId}`);
+      } else if (createGroupRes.status === 409) {
+        // Group already exists but wasn't returned by the list — re-fetch to find it
+        console.log(`[ASC] Subscription group already exists (409) — re-fetching`);
+        subscriptionGroupId = await fetchExistingSubscriptionGroup();
+        if (!subscriptionGroupId) {
+          const err = await createGroupRes.text();
+          console.error(`[ASC] Could not find subscription group after 409: ${err}`);
+          return { ok: false, message: "Subscription group already exists in App Store Connect but could not be retrieved — check your ASC credentials" };
+        }
+        console.log(`[ASC] Recovered existing subscription group: ${subscriptionGroupId}`);
+      } else {
         const err = await createGroupRes.text();
         console.error(`[ASC] Create subscription group failed: ${createGroupRes.status} ${err}`);
         return { ok: false, message: `Failed to create subscription group: ${createGroupRes.status}` };
       }
-      const createGroupData = await createGroupRes.json() as { data: { id: string } };
-      subscriptionGroupId = createGroupData.data.id;
-      console.log(`[ASC] Created subscription group: ${subscriptionGroupId}`);
     } else {
       console.log(`[ASC] Reusing existing subscription group: ${subscriptionGroupId}`);
     }
