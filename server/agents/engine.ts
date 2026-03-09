@@ -289,10 +289,13 @@ ${staticBlueprint}`;
   }
 
 
-  // Stage 1b: Stitch generates actual visual screen mockups from the Gemini spec
+  // Stage 1b: Stitch generates actual visual screen mockups from the Gemini spec (or static blueprint fallback)
   let stitchScreens: StitchScreen[] = [];
-  if (geminiSpec) {
-    const parsedSpec = parseGeminiSpec(geminiSpec);
+  {
+    if (!geminiSpec) {
+      console.log(`[Engine] No Gemini spec — using static category blueprint for Stitch generation of "${project.name}"`);
+    }
+    const parsedSpec: Record<string, string> = geminiSpec ? parseGeminiSpec(geminiSpec) : {};
     const tabs = [
       { name: parsedSpec.TAB1_NAME ?? "Home",     description: parsedSpec.TAB1_LAYOUT ?? "" },
       { name: parsedSpec.TAB2_NAME ?? "List",     description: parsedSpec.TAB2_LAYOUT ?? "" },
@@ -396,7 +399,7 @@ ${staticBlueprint}`;
     } else {
       stitchInProgress.add(project.id);
       try {
-        stitchScreens = await generateStitchScreens(project.name, geminiSpec, tabs, onboardingScreens);
+        stitchScreens = await generateStitchScreens(project.name, geminiSpec ?? blueprint, tabs, onboardingScreens);
       } finally {
         stitchInProgress.delete(project.id);
       }
@@ -422,8 +425,8 @@ ${staticBlueprint}`;
       // Generate Replit Agent link for full production build (with DB, auth, real backend)
       try {
         const prdLog = (await storage.getLogs(project.id)).find(l => l.agent === "NovaPRD")?.output ?? "";
-        const replitPrompt = buildReplitPrompt(project, geminiSpec, stitchScreens, prdLog);
-        const replitLink = generateReplitLink(project, geminiSpec, stitchScreens, prdLog);
+        const replitPrompt = buildReplitPrompt(project, geminiSpec ?? "", stitchScreens, prdLog);
+        const replitLink = generateReplitLink(project, geminiSpec ?? "", stitchScreens, prdLog);
         await storage.updateProject(project.id, { replitLink, replitPrompt });
         console.log(`[Engine] Replit Agent link stored for "${project.name}"`);
       } catch (rlErr) {
