@@ -817,7 +817,14 @@ export async function runAgent(project: Project, phase: string): Promise<void> {
             level: "error",
             output: null,
           });
-          await storage.updateProject(project.id, { runStatus: "idle" });
+          // Use runStatus:"error" + increment failures so the health-check backs off
+          // and stops re-firing this project in a loop. After 3 failures the
+          // auto-pilot scheduler will stop retrying; the user can resume via Retry Phase.
+          const currentFailures = (afterCodeProject?.failures ?? 0);
+          await storage.updateProject(project.id, {
+            runStatus: "error",
+            failures: currentFailures + 1,
+          });
           return;
         }
 
