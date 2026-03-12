@@ -376,14 +376,17 @@ ${staticBlueprint}`;
     console.log(`[Engine] Onboarding screens: ${onboardingScreens.length} for "${project.name}"`);
 
     // Guard 1: reuse existing Stitch screenshots if already stored — never call Stitch twice for the same project
+    // Also blocks re-calls if Stitch was attempted but returned 0 screens (sentinel stored as "[]")
     const freshProject = await storage.getProjectById(project.id);
     let existingScreenshots: { url: string; title: string; section: string }[] = [];
+    let stitchAlreadyAttempted = false;
     try {
       if (freshProject?.stitchScreenshots) {
+        stitchAlreadyAttempted = true; // field is set — Stitch was called before (even if 0 results)
         const parsed = JSON.parse(freshProject.stitchScreenshots as string);
         if (Array.isArray(parsed) && parsed.length > 0) existingScreenshots = parsed;
       }
-    } catch { /* malformed JSON — treat as empty */ }
+    } catch { /* malformed JSON — treat as empty but still mark as attempted */ }
 
     if (existingScreenshots.length > 0) {
       console.log(`[Engine] Reusing ${existingScreenshots.length} existing Stitch screenshots for "${project.name}" — skipping API call`);
@@ -393,6 +396,11 @@ ${staticBlueprint}`;
         screenshotUrl: s.url,
         htmlCode: (s as any).html ?? "",
       }));
+    } else if (stitchAlreadyAttempted) {
+      // Guard 1b: Stitch was called before but returned 0 screens (sentinel "[]" stored in DB).
+      // Do NOT call again — this prevents Stitch from creating duplicate projects on every retry.
+      // User must hit "Retry" which clears stitchScreenshots via retry-phase endpoint.
+      console.warn(`[Engine] Stitch was previously attempted for "${project.name}" (returned 0 screens) — skipping re-call to prevent Stitch duplicate projects. Use retry-phase to try again.`);
     } else if (stitchInProgress.has(project.id)) {
       // Guard 2: another concurrent run is already calling Stitch for this project — skip to avoid double billing
       console.warn(`[Engine] Stitch already in progress for "${project.name}" (id=${project.id}) — skipping concurrent call`);
@@ -405,6 +413,11 @@ ${staticBlueprint}`;
       }
       if (stitchScreens.length === 0) {
         console.error(`[Engine] AI design pipeline returned no screens for "${project.name}" — visual mockup generation failed — pipeline will gate at ready_for_eas`);
+        // Store sentinel "[]" so Guard 1b blocks any future automatic re-calls
+        // (prevents duplicate Stitch projects on every health-check retry)
+        try {
+          await storage.updateProject(project.id, { stitchScreenshots: "[]" });
+        } catch {}
         try {
           await storage.createLog({
             projectId: project.id,

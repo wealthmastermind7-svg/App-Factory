@@ -829,7 +829,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return res.status(400).json({ error: "Project is already complete — nothing to retry." });
       }
 
-      await storage.updateProject(project.id, { runStatus: "idle", failures: 0 });
+      // Clear stitchScreenshots sentinel so the retry is allowed to call Stitch again
+      // (sentinel "[]" is written on failure to block automatic re-calls; retry must clear it)
+      await storage.updateProject(project.id, { runStatus: "idle", failures: 0, stitchScreenshots: null });
       res.json({ ok: true, phase: project.phase });
 
       const fresh = await storage.getProjectById(project.id);
