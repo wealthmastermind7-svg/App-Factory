@@ -39,10 +39,12 @@ async function getOrCreateAtlasRCProject(): Promise<string | null> {
     }
 
     const listData = await listRes.json() as { items?: { id: string; name: string }[] };
-    const existing = listData.items?.find((p) => p.name === ATLAS_PROJECT_NAME);
+    const existing = listData.items?.find(
+      (p) => p.name.toLowerCase() === ATLAS_PROJECT_NAME.toLowerCase()
+    );
     if (existing) {
       atlasProjectId = existing.id;
-      console.log(`[RevenueCat] Using existing Atlas project: ${existing.id}`);
+      console.log(`[RevenueCat] Using existing Atlas project: ${existing.id} ("${existing.name}")`);
       return existing.id;
     }
 
@@ -59,14 +61,17 @@ async function getOrCreateAtlasRCProject(): Promise<string | null> {
       return d.id;
     }
 
-    // 409 = concurrent creation — re-fetch
+    // 409 = concurrent creation or name conflict — re-fetch with case-insensitive match
     if (createRes.status === 409) {
       const refetchRes = await rcFetch("/projects?limit=100");
       if (refetchRes.ok) {
         const refetchData = await refetchRes.json() as { items?: { id: string; name: string }[] };
-        const found = refetchData.items?.find((p) => p.name === ATLAS_PROJECT_NAME);
+        const found = refetchData.items?.find(
+          (p) => p.name.toLowerCase() === ATLAS_PROJECT_NAME.toLowerCase()
+        );
         if (found) {
           atlasProjectId = found.id;
+          console.log(`[RevenueCat] Recovered Atlas project on 409: ${found.id} ("${found.name}")`);
           return found.id;
         }
       }
