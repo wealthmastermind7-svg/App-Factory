@@ -98,19 +98,41 @@ export async function generateClaudeAppCode(
       const hasCode = stitchScreens!.some(s => s.htmlCode);
 
       let instrText: string;
-      if (hasImages && hasCode) {
-        instrText = `You have received ${stitchScreens!.length} Google Stitch screen designs above — each as a PNG screenshot PLUS its HTML/CSS source code. Use BOTH to implement the design:
-• PNG images: exact visual appearance — colors, spacing, layout, component hierarchy
-• HTML/CSS code: precise color values (hex codes), component structure, typography, and styling details
+      const imageRules = `
+CRITICAL IMAGE RULES — override any other instruction in this session:
+• When the HTML/CSS source contains <img src="URL"> or background-image: url("URL"), use React Native <Image source={{ uri: 'URL' }} /> — NEVER replace real photography or hero images with Ionicons
+• Use <ImageBackground source={{ uri: 'URL' }} style={{...}}> for full-bleed hero backgrounds that show photography in the design
+• Ionicons are ONLY for small action/navigation icons (≤32px): arrows, back buttons, search, settings, checkmarks. NEVER use Ionicons as a substitute for content photography, food images, avatar photos, hero backgrounds, or product images shown in the design
+• If an <img> URL is a Google/Stitch CDN URL (lh3.googleusercontent.com or similar), use it directly — React Native Image handles remote URLs natively
+• Card thumbnails, recipe photos, user avatars, background images — all MUST be Image components with the actual URL from the design, not icon replacements
+`;
 
-Translate this design faithfully into React Native code: extract exact hex colors from the HTML, replicate the layout structure, maintain the same visual hierarchy and spacing rhythm.
+      if (hasImages && hasCode) {
+        instrText = `You have received ${stitchScreens!.length} Google Stitch screen designs above — each as a PNG screenshot PLUS its HTML/CSS source code.
+
+DESIGN FIDELITY — these designs are the highest-priority instruction. They override the generic layout patterns in the system prompt:
+• PNG screenshots: exact visual appearance — colors, spacing, layout, which areas have real photography vs icons
+• HTML/CSS source: precise hex color values, image URLs, component structure, typography sizes and weights
+${imageRules}
+Extract every <img src> URL from the HTML. Map each image to the corresponding React Native Image component in the correct screen position shown in the PNG.
+
+Translate this design into React Native code by:
+1. Replicating the EXACT color palette (hex values from CSS) — not inventing new colors
+2. Matching the layout structure and visual hierarchy shown in the screenshots
+3. Using real Image URIs wherever the design shows photography or visual content
+4. Only using Ionicons for the small UI action icons (navigation arrows, search icon, etc.)
 
 ${userPrompt}`;
       } else if (hasCode) {
-        instrText = `You have received ${stitchScreens!.length} Google Stitch screen designs above as HTML/CSS source code. Use this to implement the design:
-• Extract exact hex colors from CSS custom properties and inline styles
-• Replicate the layout structure in React Native
-• Maintain the same visual hierarchy, spacing, and component arrangement
+        instrText = `You have received ${stitchScreens!.length} Google Stitch screen designs above as HTML/CSS source code.
+${imageRules}
+Extract exact hex colors from CSS custom properties and inline styles. Extract all <img src> URLs and use them in React Native Image components. Replicate the layout structure faithfully.
+
+${userPrompt}`;
+      } else if (hasImages) {
+        instrText = `You have received ${stitchScreens!.length} Google Stitch screen designs as PNG screenshots above.
+${imageRules}
+Replicate the visual layout from the screenshots exactly — matching colors, spacing, and importantly: use Image components wherever the screenshots show photography, not icons.
 
 ${userPrompt}`;
       } else {

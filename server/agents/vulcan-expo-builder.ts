@@ -309,6 +309,15 @@ export function buildVulcanPrompt(
 VERSION: 3.0.0 Atlas-Edition
 RUNTIME: Single-file Expo Snack (App.js) — no multi-file, no external navigation library, no TypeScript
 
+STITCH DESIGN OVERRIDE (applies when design screens are provided in the user message)
+If Google Stitch PNG screenshots and/or HTML/CSS source code are included with this task:
+• Those designs are the HIGHEST-PRIORITY visual instruction — they override every generic layout pattern below
+• Use <Image source={{ uri: imgUrl }} /> wherever the design shows real photography, hero images, card thumbnails, or avatar photos — NEVER replace these with Ionicons
+• Use <ImageBackground source={{ uri: imgUrl }} /> for full-bleed photo backgrounds
+• Extract hex color values exactly from the HTML/CSS — do NOT invent a new palette from the Visual DNA step below
+• Ionicons are ONLY for small functional UI icons (≤32px): navigation arrows, search, settings, back button. Never as substitutes for content imagery
+• All technical constraints below (single file, no TypeScript, no multi-file) still apply
+
 CORE PRINCIPLE
 Every generated app MUST:
 • Look like a funded startup — App Store featured quality
