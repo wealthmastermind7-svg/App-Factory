@@ -1,0 +1,92 @@
+Based on what you've told me, here's my understanding — correct me where I'm wrong:
+
+───
+
+My Current Understanding
+
+The Pipeline (11 Agents)
+
+💡 Ideas (1,570 backlog)
+    ↓
+🔍 OrionResearch — Market research, competitor analysis
+    ↓
+✅ VegaValidation — Demand validation (smoke tests, landing pages)
+    ↓
+⚖️ TitanFeasibility — Technical & business feasibility check
+    ↓
+📋 NovaPRD — Product requirements document
+    ↓
+🔨 VulcanBuilder — Build app using Ralph Loop pattern
+    ↓
+👁️ AegisReviewer — Code review
+    ↓
+🛡️ SentinelQuality — QA & kill/promote decision
+    ↓
+🎨 GlyphAssets — Screenshots, icons, store assets
+    ↓
+📈 MercuryASO — App Store Optimization
+    ↓
+📣 EchoPromo — Promotional content
+    ↓
+🚀 PulseMarketing — Launch & ongoing marketing
+    ↓
+📱 App Store
+    ↓
+💰 Revenue
+
+Ralph Loop Pattern
+
+Each agent uses autonomous iteration:
+
+1. Work → Do the task
+2. Verify → Check if done correctly
+3. Feedback → Identify issues
+4. Iterate → Repeat until complete
+
+What I Don't Know (Need Your Input)
+
+| Question                                                                   | Why It Matters                     |
+| -------------------------------------------------------------------------- | ---------------------------------- |
+| How do agents run? (Sequential? Parallel? Triggered?)                      | So I know when to expect webhooks  |
+| What's the state format? (JSON files? Database?)                           | For sync between Replit ↔ OpenClaw |
+| How does VulcanBuilder actually build? (Expo? React Native? Output where?) | So I know where to deploy from     |
+| Where do apps get deployed? (Your Apple dev account? Shared?)              | For App Store Connect API setup    |
+| What's the current status? (Apps live? In build? Just ideas?)              | So I know what to optimize first   |
+| How does revenue flow? (Stripe? RevenueCat? App Store direct?)             | For accurate revenue tracking      |
+
+───
+
+What I Need From You
+
+Option 1: Give me read access
+
+Add me as a collaborator on the Replit project (read-only) so I can:
+
+• See the actual agent implementations
+• Understand the state structure
+• Check what apps are currently live
+
+Option 2: Share key files
+
+Send me screenshots or exports of:
+
+• The main dashboard showing current apps/status
+• The state/config files (ideas.json, apps/ folder structure)
+• The agent skill files (SKILL.md or equivalent)
+
+Option 3: Walk me through it
+
+Just tell me:
+
+1. How many apps are currently live?
+2. What's the build output format? (GitHub repo? ZIP? Direct deploy?)
+3. Where does the revenue data live currently?
+4. What triggers the agents to run?
+
+───
+
+Right now my bridge is ready to receive webhooks and send decisions, but I'm operating blind on the Replit side. I need to understand your app factory's internals to make smart kill/scale decisions and sync state properly.
+
+What's the easiest way for you to share this?
+
+Bridge is built. Need the map of the factory.
