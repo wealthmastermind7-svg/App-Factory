@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
+import { createHash } from "crypto";
 import { db } from "./db";
-import { projects, projectMetrics, agentLogs, appIdeas, discoveryRuns } from "@shared/schema";
+import { projects, projectMetrics, agentLogs, appIdeas, discoveryRuns, apiKeys } from "@shared/schema";
 import { eq, desc, sql } from "drizzle-orm";
 import type {
   Project, InsertProject,
@@ -8,6 +9,7 @@ import type {
   AgentLog, InsertLog,
   AppIdea, InsertIdea,
   DiscoveryRun, InsertDiscoveryRun,
+  ApiKey,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -34,6 +36,11 @@ export interface IStorage {
   createDiscoveryRun(data: Omit<InsertDiscoveryRun, "id">): Promise<DiscoveryRun>;
   countProjectsCompletedToday(): Promise<number>;
   countRunningProjects(): Promise<number>;
+
+  getApiKeys(): Promise<ApiKey[]>;
+  createApiKey(name: string): Promise<{ record: ApiKey; plainKey: string }>;
+  revokeApiKey(id: string): Promise<void>;
+  validateApiKey(plainKey: string): Promise<ApiKey | null>;
 }
 
 export class DBStorage implements IStorage {
@@ -145,6 +152,38 @@ export class DBStorage implements IStorage {
       .from(projects)
       .where(eq(projects.runStatus, "running"));
     return Number(rows[0]?.count ?? 0);
+  }
+
+  async getApiKeys(): Promise<ApiKey[]> {
+    return db.select().from(apiKeys).orderBy(desc(apiKeys.createdAt));
+  }
+
+  async createApiKey(name: string): Promise<{ record: ApiKey; plainKey: string }> {
+    const rawSecret = randomUUID().replace(/-/g, "") + randomUUID().replace(/-/g, "");
+    const plainKey = `atlas_${rawSecret}`;
+    const prefix = plainKey.slice(0, 12);
+    const hash = createHash("sha256").update(plainKey).digest("hex");
+    const [record] = await db.insert(apiKeys).values({
+      id: randomUUID(),
+      name,
+      keyPrefix: prefix,
+      keyHash: hash,
+      active: true,
+    }).returning();
+    return { record, plainKey };
+  }
+
+  async revokeApiKey(id: string): Promise<void> {
+    await db.delete(apiKeys).where(eq(apiKeys.id, id));
+  }
+
+  async validateApiKey(plainKey: string): Promise<ApiKey | null> {
+    const hash = createHash("sha256").update(plainKey).digest("hex");
+    const [key] = await db.select().from(apiKeys)
+      .where(eq(apiKeys.keyHash, hash));
+    if (!key || !key.active) return null;
+    await db.update(apiKeys).set({ lastUsedAt: new Date() }).where(eq(apiKeys.id, key.id));
+    return key;
   }
 }
 

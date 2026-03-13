@@ -15,6 +15,7 @@ import Ideas from "@/pages/ideas";
 import Analytics from "@/pages/analytics";
 import Logs from "@/pages/logs";
 import Scheduler from "@/pages/scheduler";
+import Settings from "@/pages/settings";
 
 function Router() {
   return (
@@ -27,6 +28,7 @@ function Router() {
       <Route path="/scheduler" component={Scheduler} />
       <Route path="/analytics" component={Analytics} />
       <Route path="/logs" component={Logs} />
+      <Route path="/settings" component={Settings} />
       <Route component={NotFound} />
     </Switch>
   );

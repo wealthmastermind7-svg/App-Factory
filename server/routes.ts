@@ -1194,5 +1194,105 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
+  // ── API Key Management ────────────────────────────────────────────────────
+  app.get("/api/keys", async (_req, res) => {
+    try {
+      const keys = await storage.getApiKeys();
+      res.json(keys.map(k => ({ ...k, keyHash: undefined })));
+    } catch (err) {
+      res.status(500).json({ error: "Failed to fetch API keys" });
+    }
+  });
+
+  app.post("/api/keys", async (req, res) => {
+    try {
+      const { name } = z.object({ name: z.string().min(1).max(80) }).parse(req.body);
+      const { record, plainKey } = await storage.createApiKey(name);
+      res.json({ ...record, keyHash: undefined, plainKey });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      res.status(400).json({ error: msg });
+    }
+  });
+
+  app.delete("/api/keys/:id", async (req, res) => {
+    try {
+      await storage.revokeApiKey(req.params.id);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: "Failed to revoke API key" });
+    }
+  });
+
+  // ── External v1 API — requires x-api-key header ───────────────────────────
+  async function requireApiKey(req: any, res: any, next: any) {
+    const header = req.headers["x-api-key"] as string | undefined;
+    if (!header) return res.status(401).json({ error: "Missing x-api-key header" });
+    const key = await storage.validateApiKey(header);
+    if (!key) return res.status(401).json({ error: "Invalid or revoked API key" });
+    next();
+  }
+
+  app.get("/api/v1/projects", requireApiKey, async (_req, res) => {
+    try {
+      const all = await storage.getProjects();
+      res.json(all);
+    } catch {
+      res.status(500).json({ error: "Failed" });
+    }
+  });
+
+  app.get("/api/v1/projects/:id", requireApiKey, async (req, res) => {
+    try {
+      const p = await storage.getProjectById(req.params.id);
+      if (!p) return res.status(404).json({ error: "Not found" });
+      res.json(p);
+    } catch {
+      res.status(500).json({ error: "Failed" });
+    }
+  });
+
+  app.post("/api/v1/projects", requireApiKey, async (req, res) => {
+    try {
+      const body = z.object({
+        name: z.string().min(1),
+        description: z.string().optional(),
+        category: z.string().optional(),
+      }).parse(req.body);
+      const slug = body.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      const bundleId = `com.atlas.${slug.replace(/-/g, "").replace(/[^a-z0-9]/g, "")}`;
+      const project = await storage.createProject({
+        id: undefined as any,
+        name: body.name,
+        slug: `${slug}-${Date.now()}`,
+        bundleId,
+        track: "experiment",
+        phase: "research",
+        status: "active",
+        qualityScore: 0,
+        failures: 0,
+        version: "1.0.0",
+        description: body.description ?? null,
+        category: body.category ?? "utilities",
+        runStatus: "idle",
+        easBuildId: null,
+        easSubmissionId: null,
+        autopilot: true,
+      });
+      res.status(201).json(project);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      res.status(400).json({ error: msg });
+    }
+  });
+
+  app.get("/api/v1/metrics", requireApiKey, async (_req, res) => {
+    try {
+      res.json(await storage.getMetrics());
+    } catch {
+      res.status(500).json({ error: "Failed" });
+    }
+  });
+
   return httpServer;
 }

@@ -21,6 +21,7 @@ import {
   Zap,
   Activity,
   Timer,
+  Settings,
 } from "lucide-react";
 
 interface SchedulerStatus {
@@ -37,6 +38,7 @@ const navItems = [
   { title: "Scheduler", url: "/scheduler", icon: Timer },
   { title: "Analytics", url: "/analytics", icon: BarChart3 },
   { title: "Logs", url: "/logs", icon: Activity },
+  { title: "Settings", url: "/settings", icon: Settings },
 ];
 
 export function AppSidebar() {
